@@ -35,6 +35,10 @@ func (l *Login) Login(c *gin.Context) {
 	// 检查登录限制
 	loginLimiter := global.LoginLimiter
 	clientIp := c.ClientIP()
+	if banned, _ := loginLimiter.CheckSecurityStatus(clientIp); banned {
+		response.Error(c, response.TranslateMsg(c, "Banned"))
+		return
+	}
 
 	f := &api.LoginForm{}
 	err := c.ShouldBindJSON(f)
@@ -83,6 +87,10 @@ func (l *Login) Login(c *gin.Context) {
 		Type:     model.LoginLogTypeAccount,
 		Platform: f.DeviceInfo.Os,
 	})
+	if ut == nil {
+		response.Error(c, response.TranslateMsg(c, "SystemError"))
+		return
+	}
 
 	c.JSON(http.StatusOK, apiResp.LoginRes{
 		AccessToken: ut.Token,

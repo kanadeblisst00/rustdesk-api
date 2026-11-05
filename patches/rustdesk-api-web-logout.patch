@@ -1,0 +1,14 @@
+--- a/src/layout/components/setting/index.vue
++++ b/src/layout/components/setting/index.vue
+@@ -61,2 +61,3 @@
+   import { T } from '@/utils/i18n'
++  import request from '@/utils/request'
+   import { useDark } from '@vueuse/core'
+@@ -68,3 +69,6 @@
+
+-  const logout = () => {
++  const logout = async () => {
++    const revoked = await request({ url: '/logout', method: 'post' }).catch(() => false)
++    if (!revoked) return
++
+     userStore.logout()

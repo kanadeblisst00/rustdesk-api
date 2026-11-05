@@ -95,8 +95,10 @@ func (ct *Login) Login(c *gin.Context) {
 		Platform: f.Platform,
 	})
 
-	// 登录成功，清除登录限制
-	loginLimiter.RemoveAttempts(clientIp)
+	if ut == nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "SystemError"))
+		return
+	}
 	responseLoginSuccess(c, u, ut.Token)
 }
 func (ct *Login) Captcha(c *gin.Context) {
@@ -140,9 +142,10 @@ func (ct *Login) Captcha(c *gin.Context) {
 // @Router /admin/logout [post]
 func (ct *Login) Logout(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
-	token, ok := c.Get("token")
-	if ok {
-		service.AllService.UserService.Logout(u, token.(string))
+	if err := service.AllService.UserService.Logout(u, c.GetString("token")); err != nil {
+		global.Logger.WithError(err).Error("Failed to revoke admin session")
+		response.Fail(c, 500, response.TranslateMsg(c, "OperationFailed"))
+		return
 	}
 	response.Success(c, nil)
 }

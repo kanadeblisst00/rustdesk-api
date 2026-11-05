@@ -1,6 +1,8 @@
 package service
 
 import (
+	cryptorand "crypto/rand"
+	"encoding/hex"
 	"errors"
 	"math/rand"
 	"strconv"
@@ -90,12 +92,20 @@ func (us *UserService) GenerateToken(u *model.User) string {
 	if len(Jwt.Key) > 0 {
 		return Jwt.GenerateToken(u.Id)
 	}
-	return utils.Md5(u.Username + time.Now().String())
+	var token [32]byte
+	if _, err := cryptorand.Read(token[:]); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(token[:])
 }
 
 // Login 登录
 func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserToken {
 	token := us.GenerateToken(u)
+	if token == "" {
+		Logger.Error("Failed to generate user session token")
+		return nil
+	}
 	ut := &model.UserToken{
 		UserId:     u.Id,
 		Token:      token,
@@ -103,9 +113,16 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		DeviceId:   llog.DeviceId,
 		ExpiredAt:  us.UserTokenExpireTimestamp(),
 	}
-	DB.Create(ut)
-	llog.UserTokenId = ut.UserId
-	DB.Create(llog)
+	if err := DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(ut).Error; err != nil {
+			return err
+		}
+		llog.UserTokenId = ut.UserId
+		return tx.Create(llog).Error
+	}); err != nil {
+		Logger.WithError(err).Error("Failed to persist user session")
+		return nil
+	}
 	if llog.Uuid != "" {
 		AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)
 	}
@@ -502,6 +519,10 @@ func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
 }
 
 func (us *UserService) AutoRefreshAccessToken(ut *model.UserToken) {
+	// Legacy MD5 tokens retain their stored expiry and cannot extend it.
+	if len(ut.Token) == 32 {
+		return
+	}
 	if ut.ExpiredAt-time.Now().Unix() < Config.App.TokenExpire.Milliseconds()/3000 {
 		us.RefreshAccessToken(ut)
 	}

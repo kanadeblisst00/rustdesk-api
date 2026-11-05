@@ -1,0 +1,220 @@
+package http
+
+import (
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	stdhttp "net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/config"
+	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
+	"github.com/lejianwen/rustdesk-api/v2/model"
+	"github.com/lejianwen/rustdesk-api/v2/service"
+	"github.com/lejianwen/rustdesk-api/v2/utils"
+	"github.com/sirupsen/logrus"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+)
+
+func TestAuthenticationRoutes(t *testing.T) {
+	originalDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(".."); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(originalDir); err != nil {
+			t.Error(err)
+		}
+	})
+
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := db.AutoMigrate(&model.User{}, &model.UserToken{}, &model.LoginLog{}, &model.ServerCmd{}); err != nil {
+		t.Fatal(err)
+	}
+
+	config.Init(&global.Config, config.DefaultConfig)
+	global.Config.Gin.Mode = gin.TestMode
+	global.Logger = logrus.New()
+	global.Logger.SetOutput(io.Discard)
+	global.InitI18n()
+	global.ApiInitValidator()
+	global.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{
+		CaptchaThreshold: global.Config.App.CaptchaThreshold,
+		BanThreshold:     global.Config.App.BanThreshold,
+	})
+	if global.Config.App.BanThreshold != 10 {
+		t.Fatalf("default ban threshold = %d, want 10", global.Config.App.BanThreshold)
+	}
+	global.Jwt = jwt.NewJwt("", time.Hour)
+	service.New(&global.Config, db, global.Logger, global.Jwt, nil)
+	handler := newRouter()
+
+	password, err := utils.EncryptPassword("test-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	isAdmin, isUser := true, false
+	admin := model.User{Username: "admin", Password: password, IsAdmin: &isAdmin}
+	user := model.User{Username: "member", Password: password, IsAdmin: &isUser}
+	if err := db.Create(&[]*model.User{&admin, &user}).Error; err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		Code        int
+		Error       string
+		AccessToken string `json:"access_token"`
+		Data        struct{ Token string }
+	}
+	request := func(t *testing.T, method, path, body, token, ip, forwardedIP string) (int, result) {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("api-token", token)
+		req.Header.Set("X-Forwarded-For", forwardedIP)
+		req.RemoteAddr = ip + ":8000"
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		var res result
+		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+			t.Fatalf("%s %s returned invalid JSON: %s", method, path, rec.Body.String())
+		}
+		return rec.Code, res
+	}
+	login := func(t *testing.T, path, name, ip string) string {
+		t.Helper()
+		status, res := request(t, "POST", path,
+			fmt.Sprintf(`{"username":%q,"password":"test-password"}`, name), "", ip, "")
+		token := res.AccessToken
+		if path == "/api/admin/login" {
+			token = res.Data.Token
+		}
+		if status != stdhttp.StatusOK || res.Code != 0 || token == "" {
+			t.Fatalf("login returned HTTP %d, code %d, error %q", status, res.Code, res.Error)
+		}
+		return token
+	}
+
+	t.Run("command roles and session revocation", func(t *testing.T) {
+		const ip = "192.0.2.1"
+		memberToken := login(t, "/api/login", "member", ip)
+		if decoded, err := hex.DecodeString(memberToken); err != nil || len(decoded) != 32 {
+			t.Fatal("expected a hex-encoded 32-byte opaque token")
+		}
+		for _, route := range []struct{ method, path string }{
+			{"GET", "/cmdList"}, {"POST", "/cmdCreate"}, {"POST", "/cmdDelete"}, {"POST", "/sendCmd"},
+		} {
+			_, res := request(t, route.method, "/api/admin/rustdesk"+route.path, "{}", memberToken, ip, "")
+			if res.Code != stdhttp.StatusForbidden {
+				t.Fatalf("member command %s returned code %d, want 403", route.path, res.Code)
+			}
+		}
+
+		webToken := login(t, "/api/admin/login", "admin", ip)
+		secondToken := login(t, "/api/admin/login", "admin", ip)
+		if webToken == secondToken {
+			t.Fatal("separate sessions received the same token")
+		}
+		_, list := request(t, "GET", "/api/admin/rustdesk/cmdList", "", webToken, ip, "")
+		if list.Code != 0 {
+			t.Fatalf("admin command list returned code %d", list.Code)
+		}
+		_, anonymous := request(t, "POST", "/api/admin/logout", "", "", ip, "")
+		if anonymous.Code != stdhttp.StatusForbidden {
+			t.Fatalf("unauthenticated logout returned code %d", anonymous.Code)
+		}
+		_, logout := request(t, "POST", "/api/admin/logout", "", webToken, ip, "")
+		_, revoked := request(t, "GET", "/api/admin/user/current", "", webToken, ip, "")
+		_, unaffected := request(t, "GET", "/api/admin/user/current", "", secondToken, ip, "")
+		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || unaffected.Code != 0 {
+			t.Fatalf("logout, revoked and unaffected codes = %d, %d, %d", logout.Code, revoked.Code, unaffected.Code)
+		}
+	})
+
+	t.Run("shared password failure budget ignores spoofed proxy headers", func(t *testing.T) {
+		const ip = "192.0.2.2"
+		var token string
+		for i := 0; i < global.Config.App.BanThreshold; i++ {
+			if i == 2 {
+				token = login(t, "/api/admin/login", "member", ip)
+			}
+			path := "/api/login"
+			if i < 2 {
+				path = "/api/admin/login"
+			}
+			_, res := request(t, "POST", path, `{"username":"member","password":"incorrect"}`, "", ip,
+				fmt.Sprintf("198.51.100.%d", i+1))
+			if res.Error == "" && res.Code != 101 {
+				t.Fatalf("wrong password unexpectedly returned code %d", res.Code)
+			}
+		}
+		const correctPassword = `{"username":"member","password":"test-password"}`
+		_, web := request(t, "POST", "/api/admin/login", correctPassword, "", ip, "198.51.100.50")
+		status, client := request(t, "POST", "/api/login", correctPassword, "", ip, "198.51.100.51")
+		if web.Code != stdhttp.StatusLocked || status != stdhttp.StatusBadRequest || client.Error == "" {
+			t.Fatalf("banned login returned web code %d and client HTTP %d", web.Code, status)
+		}
+		_, logout := request(t, "POST", "/api/admin/logout", "", token, ip, "")
+		if logout.Code != 0 {
+			t.Fatalf("login ban blocked an existing session from logging out, code %d", logout.Code)
+		}
+		login(t, "/api/login", "member", "192.0.2.3")
+	})
+
+	t.Run("legacy token remains valid until its stored expiry", func(t *testing.T) {
+		legacy := model.UserToken{
+			UserId: user.Id, Token: strings.Repeat("a", 32), ExpiredAt: time.Now().Add(time.Minute).Unix(),
+		}
+		if err := db.Create(&legacy).Error; err != nil {
+			t.Fatal(err)
+		}
+		_, res := request(t, "GET", "/api/admin/user/current", "", legacy.Token, "192.0.2.4", "")
+		_, stored := service.AllService.UserService.InfoByAccessToken(legacy.Token)
+		if res.Code != 0 || stored.ExpiredAt != legacy.ExpiredAt {
+			t.Fatalf("legacy token returned code %d, stored expiry %d, want %d", res.Code, stored.ExpiredAt, legacy.ExpiredAt)
+		}
+	})
+
+	t.Run("JWT sessions have independent revocation", func(t *testing.T) {
+		previousJWT := global.Jwt
+		global.Jwt = jwt.NewJwt("test-key", time.Hour)
+		service.Jwt = global.Jwt
+		t.Cleanup(func() { global.Jwt, service.Jwt = previousJWT, previousJWT })
+
+		const ip = "192.0.2.5"
+		webToken := login(t, "/api/admin/login", "admin", ip)
+		clientToken := login(t, "/api/login", "admin", ip)
+		if webToken == clientToken {
+			t.Fatal("two logins of the same account received the same JWT")
+		}
+		if userID, err := global.Jwt.ParseToken(clientToken); err != nil || userID != admin.Id {
+			t.Fatalf("client token has user %d, error %v", userID, err)
+		}
+		_, logout := request(t, "POST", "/api/admin/logout", "", webToken, ip, "")
+		_, revoked := request(t, "GET", "/api/admin/user/current", "", webToken, ip, "")
+		_, active := request(t, "GET", "/api/admin/user/current", "", clientToken, ip, "")
+		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || active.Code != 0 {
+			t.Fatalf("logout, revoked and active JWT codes = %d, %d, %d", logout.Code, revoked.Code, active.Code)
+		}
+	})
+}

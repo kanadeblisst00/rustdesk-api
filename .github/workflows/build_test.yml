@@ -71,6 +71,7 @@ jobs:
       - name: build rustdesk-api-web
         working-directory: rustdesk-api-web
         run: |
+          git apply ../patches/rustdesk-api-web-logout.patch
           npm install
           npm run build
           mkdir -p ../resources/admin/

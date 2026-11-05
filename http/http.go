@@ -11,17 +11,22 @@ import (
 )
 
 func ApiInit() {
+	Run(newRouter(), global.Config.Gin.ApiAddr)
+}
+
+func newRouter() *gin.Engine {
 	gin.SetMode(global.Config.Gin.Mode)
 	g := gin.New()
 
-	//[WARNING] You trusted all proxies, this is NOT safe. We recommend you to set a value.
-	//Please check https://pkg.go.dev/github.com/gin-gonic/gin#readme-don-t-trust-all-proxies for details.
-	if global.Config.Gin.TrustProxy != "" {
-		pro := strings.Split(global.Config.Gin.TrustProxy, ",")
-		err := g.SetTrustedProxies(pro)
-		if err != nil {
-			panic(err)
+	var trustedProxies []string
+	if proxies := strings.TrimSpace(global.Config.Gin.TrustProxy); proxies != "" {
+		trustedProxies = strings.Split(proxies, ",")
+		for i, proxy := range trustedProxies {
+			trustedProxies[i] = strings.TrimSpace(proxy)
 		}
+	}
+	if err := g.SetTrustedProxies(trustedProxies); err != nil {
+		panic(err)
 	}
 
 	if global.Config.Gin.Mode == gin.ReleaseMode {
@@ -33,9 +38,9 @@ func ApiInit() {
 	g.NoRoute(func(c *gin.Context) {
 		c.String(http.StatusNotFound, "404 not found")
 	})
-	g.Use(middleware.Logger(), middleware.Limiter(), gin.Recovery())
+	g.Use(middleware.Logger(), gin.Recovery())
 	router.WebInit(g)
 	router.Init(g)
 	router.ApiInit(g)
-	Run(g, global.Config.Gin.ApiAddr)
+	return g
 }
