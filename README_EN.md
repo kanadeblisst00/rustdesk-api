@@ -116,7 +116,7 @@ displaying data.Frontend code is available at [rustdesk-api-web](https://github.
     * Custom commands can be added
     * Custom commands can be executed
 
-11. **LDAP Support**, When you setup the LDAP(test for OpenLDAP and AD), you can login with the LDAP's user. https://github.com/lejianwen/rustdesk-api/issues/114 , if LDAP fail fallback local user
+11. **LDAP support.** When LDAP is enabled, local passwords are checked only after the directory confirms that the username is absent from the configured user search base. A directory connection or search failure blocks password login. Directory users must pass LDAP password, status and group checks. Accounts disabled in the admin console stay disabled.
   
 ### Web Client:
 

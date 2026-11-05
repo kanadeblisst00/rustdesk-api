@@ -118,7 +118,7 @@
       * 可以执行自定义指令
 
  
-11. **LDAP 支持**, 当在API Server上设置了LDAP(已测试AD和LDAP),可以通过LDAP中的用户信息进行登录 https://github.com/lejianwen/rustdesk-api/issues/114 ,如果LDAP验证失败，返回本地用户
+11. **LDAP 支持**。启用 LDAP 后，只有在用户搜索范围内确认没有对应用户名时，才会校验本地密码。目录连接或搜索失败时，密码登录会被拒绝。目录用户须通过 LDAP 密码、启用状态和分组检查，本地后台设置的停用状态也继续生效。
 
 ### Web Client:
 

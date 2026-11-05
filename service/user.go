@@ -54,13 +54,23 @@ func (us *UserService) InfoByUsernamePassword(username, password string) *model.
 		if err == nil {
 			return u
 		}
-		Logger.Errorf("LDAP authentication failed, %v", err)
-		Logger.Warn("Fallback to local database")
+		if !errors.Is(err, ErrLdapUserNotFound) {
+			Logger.WithError(err).Warn("LDAP authentication failed")
+			return &model.User{}
+		}
 	}
 	u := &model.User{}
 	DB.Where("username = ?", username).First(u)
 	if u.Id == 0 {
 		return u
+	}
+	// A case-insensitive database collation can match a different spelling.
+	// Check that stored username too before treating the account as local-only.
+	if Config.Ldap.Enable && username != u.Username {
+		_, err := AllService.LdapService.GetUserInfoByUsernameLdap(u.Username)
+		if !errors.Is(err, ErrLdapUserNotFound) {
+			return &model.User{}
+		}
 	}
 	ok, newHash, err := utils.VerifyPassword(u.Password, password)
 	if err != nil || !ok {
@@ -293,6 +303,14 @@ func (us *UserService) Delete(u *model.User) error {
 
 // Update 更新
 func (us *UserService) Update(u *model.User) error {
+	if err := us.validateUpdate(u); err != nil {
+		return err
+	}
+	// Profile sync and administrative edits must not rewrite a stale password hash.
+	return DB.Model(u).Omit("Password").Updates(u).Error
+}
+
+func (us *UserService) validateUpdate(u *model.User) error {
 	currentUser := us.InfoById(u.Id)
 	// 如果当前用户是管理员并且 IsAdmin 不为空，进行检查
 	if us.IsAdmin(currentUser) {
@@ -302,8 +320,7 @@ func (us *UserService) Update(u *model.User) error {
 			return errors.New("The last admin user cannot be disabled or demoted")
 		}
 	}
-	// Profile sync and administrative edits must not rewrite a stale password hash.
-	return DB.Model(u).Omit("Password").Updates(u).Error
+	return nil
 }
 
 // UpdatePassword rotates the password and revokes its existing sessions atomically.

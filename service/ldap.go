@@ -22,6 +22,8 @@ var (
 	ErrLdapNotEnabled        = errors.New("LdapNotEnabled")
 	ErrLdapUserDisabled      = errors.New("UserDisabledAtLdap")
 	ErrLdapUserNotFound      = errors.New("UserNotFound")
+	ErrLdapUserAmbiguous     = errors.New("LdapUserAmbiguous")
+	ErrLdapUserNotAllowed    = errors.New("LdapUserNotAllowed")
 	ErrLdapMailNotMatch      = errors.New("MailNotMatch")
 	ErrLdapConnectFailed     = errors.New("LdapConnectFailed")
 	ErrLdapSearchFailed      = errors.New("LdapSearchRequestFailed")
@@ -102,9 +104,7 @@ func (ls *LdapService) connectAndBind(cfg *config.Ldap, username, password strin
 		return nil, errors.Join(ErrLdapConnectFailed, err)
 	}
 
-	// Bind as the "service" user
 	if err = conn.Bind(username, password); err != nil {
-		fmt.Println("Bind failed")
 		conn.Close()
 		return nil, errors.Join(ErrLdapBindService, err)
 	}
@@ -138,73 +138,59 @@ func (ls *LdapService) Authenticate(username, password string) (*model.User, err
 	}
 	cfg := &Config.Ldap
 
-	// Skip allow-group check for admins
-    isAdmin := ls.isUserAdmin(cfg, ldapUser)
-    
-    // non-admins only check if allow-group is configured
-    if !isAdmin && cfg.User.AllowGroup != "" {
-        if !ls.isUserInGroup(cfg, ldapUser, cfg.User.AllowGroup) {
-            return nil, errors.New("user not in allowed group")
-        }
-    }
-
 	err = ls.verifyCredentials(cfg, ldapUser.Dn, password)
 	if err != nil {
 		return nil, err
 	}
-	user, err := ls.mapToLocalUser(cfg, ldapUser)
+	isAdmin, err := ls.isUserInGroup(cfg, ldapUser, cfg.User.AdminGroup)
+	if err != nil {
+		return nil, err
+	}
+	if !isAdmin && cfg.User.AllowGroup != "" {
+		allowed, err := ls.isUserInGroup(cfg, ldapUser, cfg.User.AllowGroup)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrLdapUserNotAllowed
+		}
+	}
+	user, err := ls.mapToLocalUser(cfg, ldapUser, isAdmin)
 	if err != nil {
 		return nil, errors.Join(ErrLdapToLocalUserFailed, err)
 	}
 	return user, nil
 }
 
-// isUserInGroup checks if the user is a member of the specified group. by_sw
-func (ls *LdapService) isUserInGroup(cfg *config.Ldap, ldapUser *LdapUser, groupDN string) bool {
-    // Check "memberOf" directly
-    if len(ldapUser.MemberOf) > 0 {
-        for _, group := range ldapUser.MemberOf {
-            if strings.EqualFold(group, groupDN) {
-                return true
-            }
-        }
-    }
+// isUserInGroup checks direct membership of the configured group DN.
+func (ls *LdapService) isUserInGroup(cfg *config.Ldap, ldapUser *LdapUser, groupDN string) (bool, error) {
+	if groupDN == "" {
+		return false, nil
+	}
+	for _, group := range ldapUser.MemberOf {
+		if strings.EqualFold(group, groupDN) {
+			return true, nil
+		}
+	}
 
-    // For "member" attribute, perform a reverse search on the group
-    member := "member"
-    userDN := ldap.EscapeFilter(ldapUser.Dn)
-    groupDN = ldap.EscapeFilter(groupDN)
-    groupFilter := fmt.Sprintf("(%s=%s)", member, userDN)
-
-    // Create the LDAP search request
-    groupSearchRequest := ldap.NewSearchRequest(
-        groupDN,
-        ldap.ScopeWholeSubtree,
-        ldap.NeverDerefAliases,
-        0,     // Unlimited search results
-        0,     // No time limit
-        false, // Return both attributes and DN
-        groupFilter,
-        []string{"dn"},
-        nil,
-    )
-
-    // Perform the group search
-    groupResult, err := ls.searchResult(cfg, groupSearchRequest)
-    if err != nil {
-        return false
-    }
-
-    // If any results are returned, the user is part of the group
-    return len(groupResult.Entries) > 0
+	// The base DN is a DN, and only the assertion value needs filter escaping.
+	request := ldap.NewSearchRequest(groupDN, ldap.ScopeBaseObject, ldap.NeverDerefAliases,
+		1, 0, false, ls.filterField("member", ldapUser.Dn), []string{"dn"}, nil)
+	result, err := ls.searchResult(cfg, request)
+	if err != nil {
+		return false, errors.Join(ErrLdapSearchFailed, err)
+	}
+	return len(result.Entries) == 1, nil
 }
 
 // mapToLocalUser checks whether the user exists locally; if not, creates one.
 // If the user exists and Ldap.Sync is enabled, it updates local info.
-func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser) (*model.User, error) {
+func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser, isAdmin bool) (*model.User, error) {
+	if !lu.Enabled {
+		return nil, ErrLdapUserDisabled
+	}
 	userService := &UserService{}
 	localUser := userService.InfoByUsername(lu.Username)
-	isAdmin := ls.isUserAdmin(cfg, lu)
 	// If the user doesn't exist in local DB, create a new one
 	if localUser.Id == 0 {
 		newUser := lu.ToUser(nil)
@@ -215,23 +201,22 @@ func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser) (*model.Us
 		if err := DB.Create(newUser).Error; err != nil {
 			return nil, errors.Join(ErrLdapCreateUserFailed, err)
 		}
-		return userService.InfoByUsername(lu.Username), nil
+		return newUser, nil
+	}
+	if !userService.CheckUserEnable(localUser) {
+		return nil, ErrLdapUserDisabled
 	}
 
 	// If the user already exists and sync is enabled, update local info
 	if cfg.User.Sync {
-		originalEmail := localUser.Email
-		originalNickname := localUser.Nickname
-		originalIsAdmin := localUser.IsAdmin
-		originalStatus := localUser.Status
-		lu.ToUser(localUser) // merges LDAP data into the existing user
+		localUser.Email = lu.Email
+		localUser.Nickname = lu.Name()
 		localUser.IsAdmin = &isAdmin
-		if err := userService.Update(localUser); err != nil {
-			// If the update fails, revert to original data
-			localUser.Email = originalEmail
-			localUser.Nickname = originalNickname
-			localUser.IsAdmin = originalIsAdmin
-			localUser.Status = originalStatus
+		if err := userService.validateUpdate(localUser); err != nil {
+			return nil, err
+		}
+		if err := DB.Model(localUser).Select("Email", "Nickname", "IsAdmin").Updates(localUser).Error; err != nil {
+			return nil, err
 		}
 	}
 
@@ -271,12 +256,42 @@ func (ls *LdapService) GetUserInfoByUsernameLdap(username string) (*LdapUser, er
 	if !cfg.Enable {
 		return nil, ErrLdapNotEnabled
 	}
-	sr, err := ls.usernameSearchResult(cfg, username)
+	filter := ls.filterField(ls.fieldUsername(cfg), username)
+	request := ls.buildUserSearchRequest(cfg, filter)
+	// Check existence across the user base before applying the login filter.
+	// An excluded account must not be mistaken for a local-only account.
+	loginFilter := request.Filter
+	request.Filter = filter
+	conn, err := ls.connectAndBindAdmin(cfg)
 	if err != nil {
 		return nil, errors.Join(ErrLdapSearchFailed, err)
 	}
-	if len(sr.Entries) != 1 {
+	defer conn.Close()
+	sr, err := conn.Search(request)
+	if err != nil {
+		return nil, errors.Join(ErrLdapSearchFailed, err)
+	}
+	switch len(sr.Entries) {
+	case 0:
+		if len(sr.Referrals) != 0 {
+			return nil, ErrLdapSearchFailed
+		}
 		return nil, ErrLdapUserNotFound
+	case 1:
+	default:
+		return nil, ErrLdapUserAmbiguous
+	}
+
+	request.BaseDN = sr.Entries[0].DN
+	request.Scope = ldap.ScopeBaseObject
+	request.Filter = loginFilter
+	sr, err = conn.Search(request)
+	if err != nil {
+		return nil, errors.Join(ErrLdapSearchFailed, err)
+	}
+	if len(sr.Entries) != 1 || len(sr.Referrals) != 0 || sr.Entries[0].DN == "" ||
+		sr.Entries[0].GetAttributeValue(ls.fieldUsername(cfg)) == "" {
+		return nil, ErrLdapUserNotAllowed
 	}
 	return ls.userResultToLdapUser(cfg, sr.Entries[0]), nil
 }
@@ -287,7 +302,7 @@ func (ls *LdapService) GetUserInfoByUsernameLocal(username string) (*model.User,
 	if err != nil {
 		return &model.User{}, err
 	}
-	return ls.mapToLocalUser(&Config.Ldap, ldapUser)
+	return ls.syncLocalUser(ldapUser)
 }
 
 // GetUserInfoByEmailLdap returns the user info from LDAP for the given email.
@@ -300,10 +315,14 @@ func (ls *LdapService) GetUserInfoByEmailLdap(email string) (*LdapUser, error) {
 	if err != nil {
 		return nil, errors.Join(ErrLdapSearchFailed, err)
 	}
-	if len(sr.Entries) != 1 {
+	switch len(sr.Entries) {
+	case 0:
 		return nil, ErrLdapUserNotFound
+	case 1:
+		return ls.userResultToLdapUser(cfg, sr.Entries[0]), nil
+	default:
+		return nil, ErrLdapUserAmbiguous
 	}
-	return ls.userResultToLdapUser(cfg, sr.Entries[0]), nil
 }
 
 // GetUserInfoByEmailLocal returns the user info from LDAP for the given email. if the user exists, it will synchronize the user information to local database.
@@ -312,7 +331,16 @@ func (ls *LdapService) GetUserInfoByEmailLocal(email string) (*model.User, error
 	if err != nil {
 		return &model.User{}, err
 	}
-	return ls.mapToLocalUser(&Config.Ldap, ldapUser)
+	return ls.syncLocalUser(ldapUser)
+}
+
+func (ls *LdapService) syncLocalUser(user *LdapUser) (*model.User, error) {
+	cfg := &Config.Ldap
+	isAdmin, err := ls.isUserInGroup(cfg, user, cfg.User.AdminGroup)
+	if err != nil {
+		return nil, err
+	}
+	return ls.mapToLocalUser(cfg, user, isAdmin)
 }
 
 // usernameSearchResult returns the search result for the given username.
@@ -397,7 +425,7 @@ func (ls *LdapService) userResultToLdapUser(cfg *config.Ldap, entry *ldap.Entry)
 
 // filterField helps build simple attribute filters, e.g. (uid=username).
 func (ls *LdapService) filterField(field, value string) string {
-	return fmt.Sprintf("(%s=%s)", field, value)
+	return fmt.Sprintf("(%s=%s)", field, ldap.EscapeFilter(value))
 }
 
 // fieldUsername returns the configured username attribute or "uid" if not set.
@@ -449,57 +477,6 @@ func (ls *LdapService) baseDnUser(cfg *config.Ldap) string {
 		return cfg.BaseDn
 	}
 	return cfg.User.BaseDn
-}
-
-// isUserAdmin checks if the user is a member of the admin group.
-func (ls *LdapService) isUserAdmin(cfg *config.Ldap, ldapUser *LdapUser) bool {
-	// Check if the admin group is configured
-	adminGroup := cfg.User.AdminGroup
-	if adminGroup == "" {
-		return false
-	}
-
-	// Check "memberOf" directly
-	if len(ldapUser.MemberOf) > 0 {
-		for _, group := range ldapUser.MemberOf {
-			if strings.EqualFold(group, adminGroup) {
-				return true
-			}
-		}
-		return false
-	}
-
-	// For "member" attribute, perform a reverse search on the group
-	member := "member"
-	userDN := ldap.EscapeFilter(ldapUser.Dn)
-	adminGroupDn := ldap.EscapeFilter(adminGroup)
-	groupFilter := fmt.Sprintf("(%s=%s)", member, userDN)
-
-	// Create the LDAP search request
-	groupSearchRequest := ldap.NewSearchRequest(
-		adminGroupDn,
-		ldap.ScopeWholeSubtree,
-		ldap.NeverDerefAliases,
-		0,     // Unlimited search results
-		0,     // No time limit
-		false, // Return both attributes and DN
-		groupFilter,
-		[]string{"dn"},
-		nil,
-	)
-
-	// Perform the group search
-	groupResult, err := ls.searchResult(cfg, groupSearchRequest)
-	if err != nil {
-		return false
-	}
-
-	// If any results are returned, the user is part of the admin group
-	if len(groupResult.Entries) > 0 {
-		return true
-	}
-	return false
-
 }
 
 // isUserEnabled checks if the user is enabled based on the LDAP configuration.
