@@ -26,7 +26,7 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 	global.Logger.SetOutput(io.Discard)
 	global.Localizer = func(string) *i18n.Localizer { return i18n.NewLocalizer(i18n.NewBundle(language.English), "en") }
 
-	for _, from := range []uint{0, 265} {
+	for _, from := range []uint{0, 265, 266} {
 		t.Run(fmt.Sprint(from), func(t *testing.T) {
 			db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "migration.sqlite")), &gorm.Config{})
 			if err != nil {
@@ -46,6 +46,12 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 					t.Fatal(err)
 				}
 				if err := db.Create(&model.AuditFile{PeerId: "previous-audit"}).Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Exec("CREATE TABLE peers (row_id integer PRIMARY KEY, id text, uuid text, user_id integer NOT NULL DEFAULT 0)").Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Exec("INSERT INTO peers (row_id, id, uuid, user_id) VALUES (1, 'existing-peer', 'existing-uuid', 42)").Error; err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -84,6 +90,13 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			if from != 0 {
 				if err := db.Where("peer_id = ?", "previous-audit").First(&model.AuditFile{}).Error; err != nil {
 					t.Fatalf("previous audit was not preserved: %v", err)
+				}
+				var peer model.Peer
+				if err := db.First(&peer, "row_id = ?", 1).Error; err != nil || peer.UserId != 42 || peer.SessionBound {
+					t.Fatalf("legacy device owner changed during migration: %+v, %v", peer, err)
+				}
+				if !db.Migrator().HasIndex(&model.UserToken{}, "idx_user_tokens_device_expiry") {
+					t.Fatal("missing device session index after upgrade")
 				}
 			} else {
 				var admin model.User

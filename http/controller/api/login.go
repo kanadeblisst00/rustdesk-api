@@ -141,10 +141,10 @@ func (l *Login) LoginOptions(c *gin.Context) {
 // @Router /logout [post]
 func (l *Login) Logout(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
-	token, ok := c.Get("token")
-	if ok {
-		service.AllService.UserService.Logout(u, token.(string))
+	if err := service.AllService.UserService.Logout(u, c.GetString("token")); err != nil {
+		global.Logger.WithError(err).Error("Failed to revoke RustDesk session")
+		c.JSON(http.StatusInternalServerError, response.ErrorResponse{Error: response.TranslateMsg(c, "SystemError")})
+		return
 	}
 	c.JSON(http.StatusOK, nil)
-
 }

@@ -5,6 +5,7 @@ import (
 
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 type PeerService struct {
@@ -12,9 +13,31 @@ type PeerService struct {
 
 var ErrPeerIdentityMismatch = errors.New("device ID and UUID do not match")
 
-// UpdateReportedPeer updates metadata for the registered UUID. A legacy
+func (ps *PeerService) ReportDevice(report *model.Peer) error {
+	var current model.Peer
+	err := DB.Where("id = ?", report.Id).First(&current).Error
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	return DB.Transaction(func(tx *gorm.DB) error {
+		if current.RowId == 0 {
+			if err := tx.Create(report).Error; err != nil {
+				return err
+			}
+		} else if err := updateReportedPeer(tx, &current, report); err != nil {
+			return err
+		}
+		peer, err := (deviceIdentity{report.Id, report.Uuid}).findPeer(tx)
+		if err != nil {
+			return err
+		}
+		return reconcileDeviceOwner(tx, peer)
+	})
+}
+
+// updateReportedPeer updates metadata for the registered UUID. A legacy
 // record with no UUID can be initialized by its first valid report.
-func (ps *PeerService) UpdateReportedPeer(current, reported *model.Peer, ownerID uint) error {
+func updateReportedPeer(tx *gorm.DB, current, reported *model.Peer) error {
 	if current.Id != reported.Id || (current.Uuid != "" && current.Uuid != reported.Uuid) {
 		return ErrPeerIdentityMismatch
 	}
@@ -27,11 +50,8 @@ func (ps *PeerService) UpdateReportedPeer(current, reported *model.Peer, ownerID
 			fields[field] = value
 		}
 	}
-	if ownerID != 0 {
-		fields["user_id"] = gorm.Expr("CASE WHEN user_id = 0 THEN ? ELSE user_id END", ownerID)
-	}
 
-	update := DB.Model(&model.Peer{}).
+	update := tx.Model(&model.Peer{}).
 		Where("row_id = ? AND id = ? AND (uuid = '' OR uuid = ?)", current.RowId, reported.Id, reported.Uuid).
 		Updates(fields)
 	if update.Error != nil {
@@ -40,7 +60,7 @@ func (ps *PeerService) UpdateReportedPeer(current, reported *model.Peer, ownerID
 	if update.RowsAffected == 0 {
 		// Some drivers report no affected rows when all values already match.
 		var stored model.Peer
-		if err := DB.Select("id", "uuid").First(&stored, "row_id = ?", current.RowId).Error; err != nil {
+		if err := tx.Select("id", "uuid").First(&stored, "row_id = ?", current.RowId).Error; err != nil {
 			return err
 		}
 		if stored.Id != reported.Id || stored.Uuid != reported.Uuid {
@@ -51,9 +71,19 @@ func (ps *PeerService) UpdateReportedPeer(current, reported *model.Peer, ownerID
 }
 
 func (ps *PeerService) TouchReportedPeer(peer *model.Peer, ip string, now int64) error {
-	return DB.Model(&model.Peer{}).
-		Where("row_id = ? AND id = ? AND uuid = ? AND last_online_time <= ?", peer.RowId, peer.Id, peer.Uuid, now-30).
-		Updates(map[string]any{"last_online_time": now, "last_online_ip": ip}).Error
+	return DB.Transaction(func(tx *gorm.DB) error {
+		update := tx.Model(&model.Peer{}).
+			Where("row_id = ? AND id = ? AND uuid = ? AND last_online_time <= ?", peer.RowId, peer.Id, peer.Uuid, now-30).
+			Updates(map[string]any{"last_online_time": now, "last_online_ip": ip})
+		if update.Error != nil || update.RowsAffected == 0 {
+			return update.Error
+		}
+		current, err := (deviceIdentity{peer.Id, peer.Uuid}).findPeer(tx)
+		if err != nil {
+			return err
+		}
+		return reconcileDeviceOwner(tx, current)
+	})
 }
 
 // FindById 根据id查找
@@ -62,54 +92,10 @@ func (ps *PeerService) FindById(id string) *model.Peer {
 	DB.Where("id = ?", id).First(p)
 	return p
 }
-func (ps *PeerService) FindByUuid(uuid string) *model.Peer {
-	p := &model.Peer{}
-	DB.Where("uuid = ?", uuid).First(p)
-	return p
-}
 func (ps *PeerService) InfoByRowId(id uint) *model.Peer {
 	p := &model.Peer{}
 	DB.Where("row_id = ?", id).First(p)
 	return p
-}
-
-// FindByUserIdAndUuid 根据用户id和uuid查找peer
-func (ps *PeerService) FindByUserIdAndUuid(uuid string, userId uint) *model.Peer {
-	p := &model.Peer{}
-	DB.Where("uuid = ? and user_id = ?", uuid, userId).First(p)
-	return p
-}
-
-// UuidBindUserId 绑定用户id
-func (ps *PeerService) UuidBindUserId(deviceId string, uuid string, userId uint) {
-	peer := ps.FindByUuid(uuid)
-	// 如果存在则更新
-	if peer.RowId > 0 {
-		peer.UserId = userId
-		ps.Update(peer)
-	} else {
-		// 不存在则创建
-		/*if deviceId != "" {
-			DB.Create(&model.Peer{
-				Id:     deviceId,
-				Uuid:   uuid,
-				UserId: userId,
-			})
-		}*/
-	}
-}
-
-// UuidUnbindUserId 解绑用户id, 用于用户注销
-func (ps *PeerService) UuidUnbindUserId(uuid string, userId uint) {
-	peer := ps.FindByUserIdAndUuid(uuid, userId)
-	if peer.RowId > 0 {
-		DB.Model(peer).Update("user_id", 0)
-	}
-}
-
-// EraseUserId 清除用户id, 用于用户删除
-func (ps *PeerService) EraseUserId(userId uint) error {
-	return DB.Model(&model.Peer{}).Where("user_id = ?", userId).Update("user_id", 0).Error
 }
 
 // ListByUserIds 根据用户id取列表
@@ -157,45 +143,60 @@ func (ps *PeerService) Create(u *model.Peer) error {
 	return res
 }
 
-// Delete 删除, 同时也应该删除token
+// Delete removes the device and its sessions.
 func (ps *PeerService) Delete(u *model.Peer) error {
-	uuid := u.Uuid
-	err := DB.Delete(u).Error
-	if err != nil {
-		return err
-	}
-	// 删除token
-	return AllService.UserService.FlushTokenByUuid(uuid)
+	return ps.BatchDelete([]uint{u.RowId})
 }
 
-// GetUuidListByIDs 根据ids获取uuid列表
-func (ps *PeerService) GetUuidListByIDs(ids []uint) ([]string, error) {
-	var uuids []string
-	err := DB.Model(&model.Peer{}).
-		Where("row_id in (?)", ids).
-		Pluck("uuid", &uuids).Error
-	//过滤uuids中的空字符串
-	var newUuids []string
-	for _, uuid := range uuids {
-		if uuid != "" {
-			newUuids = append(newUuids, uuid)
-		}
-	}
-	return newUuids, err
-}
-
-// BatchDelete 批量删除, 同时也应该删除token
 func (ps *PeerService) BatchDelete(ids []uint) error {
-	uuids, err := ps.GetUuidListByIDs(ids)
-	err = DB.Where("row_id in (?)", ids).Delete(&model.Peer{}).Error
-	if err != nil {
-		return err
-	}
-	// 删除token
-	return AllService.UserService.FlushTokenByUuids(uuids)
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var peers []model.Peer
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("row_id IN ?", ids).Order("id, uuid, row_id").Find(&peers).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("row_id IN ?", ids).Delete(&model.Peer{}).Error; err != nil {
+			return err
+		}
+		for _, peer := range peers {
+			device := deviceIdentity{peer.Id, peer.Uuid}
+			if !device.complete() {
+				continue
+			}
+			var sessions []model.UserToken
+			if err := tx.Select("id", "device_id", "device_uuid").
+				Where("device_id = ? AND device_uuid = ?", device.id, device.uuid).Find(&sessions).Error; err != nil {
+				return err
+			}
+			var sessionIDs []uint
+			for _, session := range sessions {
+				if session.DeviceId == device.id && session.DeviceUuid == device.uuid {
+					sessionIDs = append(sessionIDs, session.Id)
+				}
+			}
+			if err := deleteSessionIDs(tx, sessionIDs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
-// Update 更新
+// Update saves administrator edits and clears session-derived ownership when
+// the edited device identity changes.
 func (ps *PeerService) Update(u *model.Peer) error {
-	return DB.Model(u).Updates(u).Error
+	return DB.Transaction(func(tx *gorm.DB) error {
+		var current model.Peer
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "row_id = ?", u.RowId).Error; err != nil {
+			return err
+		}
+		clearOwner := current.SessionBound && ((u.Id != "" && u.Id != current.Id) || (u.Uuid != "" && u.Uuid != current.Uuid))
+		if err := tx.Model(&current).Updates(u).Error; err != nil {
+			return err
+		}
+		if clearOwner {
+			return tx.Model(&current).UpdateColumns(map[string]any{"user_id": 0, "session_bound": false}).Error
+		}
+		return nil
+	})
 }

@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/json"
 	stdhttp "net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,13 +14,19 @@ import (
 
 func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 	t.Helper()
-	post := func(path, body string) *httptest.ResponseRecorder {
+	postWithToken := func(path, body, token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
 		req.RemoteAddr = "192.0.2.52:8000"
 		req.Header.Set("Content-Type", "application/json")
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+		}
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec
+	}
+	post := func(path, body string) *httptest.ResponseRecorder {
+		return postWithToken(path, body, "")
 	}
 	t.Run("audit retry cannot close a later connection", func(t *testing.T) {
 		const first = `{"id":"retry-peer","uuid":"audit-uuid","conn_id":20,"action":"new","nonce":"open-1"}`
@@ -78,6 +85,39 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		}
 		if err := db.First(legacy, legacy.RowId).Error; err != nil || legacy.Uuid != "first-uuid" {
 			t.Fatalf("legacy device was not enrolled: %v", err)
+		}
+	})
+	t.Run("client logout rolls back if device release fails", func(t *testing.T) {
+		peer := &model.Peer{Id: "logout-device", Uuid: "logout-uuid"}
+		if err := db.Create(peer).Error; err != nil {
+			t.Fatal(err)
+		}
+		rec := post("/api/login", `{"username":"member","password":"test-password","id":"logout-device","uuid":"logout-uuid"}`)
+		var login struct {
+			AccessToken string `json:"access_token"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &login); err != nil || login.AccessToken == "" {
+			t.Fatalf("could not log in device, HTTP %d, error %v", rec.Code, err)
+		}
+		if err := db.Exec("CREATE TRIGGER reject_owner_clear BEFORE UPDATE OF session_bound ON peers WHEN NEW.session_bound = 0 BEGIN SELECT RAISE(ABORT, 'simulated device release failure'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Exec("DROP TRIGGER IF EXISTS reject_owner_clear").Error })
+		if rec := postWithToken("/api/logout", "", login.AccessToken); rec.Code != stdhttp.StatusInternalServerError {
+			t.Fatalf("logout returned HTTP %d after rollback", rec.Code)
+		}
+		var session model.UserToken
+		if err := db.Where("token = ?", login.AccessToken).First(&session).Error; err != nil {
+			t.Fatalf("logout removed the session despite rollback: %v", err)
+		}
+		if err := db.Exec("DROP TRIGGER reject_owner_clear").Error; err != nil {
+			t.Fatal(err)
+		}
+		if rec := postWithToken("/api/logout", "", login.AccessToken); rec.Code != stdhttp.StatusOK {
+			t.Fatalf("logout retry returned HTTP %d", rec.Code)
+		}
+		if err := db.First(peer, peer.RowId).Error; err != nil || peer.UserId != 0 || peer.SessionBound {
+			t.Fatalf("logout retry did not release ownership: %+v, %v", peer, err)
 		}
 	})
 }

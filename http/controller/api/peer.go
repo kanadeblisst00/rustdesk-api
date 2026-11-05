@@ -38,19 +38,7 @@ func (p *Peer) SysInfo(c *gin.Context) {
 		return
 	}
 
-	peers := service.AllService.PeerService
-	report := f.ToPeer()
-	current := peers.FindById(report.Id)
-	var ownerID uint
-	if current.UserId == 0 {
-		ownerID = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(report.Uuid, report.Id)
-	}
-	if current.RowId == 0 {
-		report.UserId = ownerID
-		err = peers.Create(report)
-	} else {
-		err = peers.UpdateReportedPeer(current, report, ownerID)
-	}
+	err = service.AllService.PeerService.ReportDevice(f.ToPeer())
 	if errors.Is(err, service.ErrPeerIdentityMismatch) {
 		c.JSON(http.StatusConflict, response.ErrorResponse{Error: err.Error()})
 		return

@@ -114,17 +114,21 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		ExpiredAt:  us.UserTokenExpireTimestamp(),
 	}
 	if err := DB.Transaction(func(tx *gorm.DB) error {
+		peer, err := (deviceIdentity{ut.DeviceId, ut.DeviceUuid}).lockPeer(tx)
+		if err != nil {
+			return err
+		}
 		if err := tx.Create(ut).Error; err != nil {
 			return err
 		}
-		llog.UserTokenId = ut.UserId
-		return tx.Create(llog).Error
+		llog.UserTokenId = ut.Id
+		if err := tx.Create(llog).Error; err != nil {
+			return err
+		}
+		return reconcileDeviceOwner(tx, peer)
 	}); err != nil {
 		Logger.WithError(err).Error("Failed to persist user session")
 		return nil
-	}
-	if llog.Uuid != "" {
-		AllService.PeerService.UuidBindUserId(llog.DeviceId, llog.Uuid, u.Id)
 	}
 	return ut
 }
@@ -200,27 +204,11 @@ func (us *UserService) Create(u *model.User) error {
 	return res
 }
 
-// GetUuidByToken 根据token和user取uuid
-func (us *UserService) GetUuidByToken(u *model.User, token string) string {
-	ut := &model.UserToken{}
-	err := DB.Where("user_id = ? and token = ?", u.Id, token).First(ut).Error
-	if err != nil {
-		return ""
-	}
-	return ut.DeviceUuid
-}
-
-// Logout 退出登录 -> 删除token, 解绑uuid
+// Logout revokes the token and reconciles any session-owned device.
 func (us *UserService) Logout(u *model.User, token string) error {
-	uuid := us.GetUuidByToken(u, token)
-	err := DB.Where("user_id = ? and token = ?", u.Id, token).Delete(&model.UserToken{}).Error
-	if err != nil {
-		return err
-	}
-	if uuid != "" {
-		AllService.PeerService.UuidUnbindUserId(uuid, u.Id)
-	}
-	return nil
+	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("user_id = ? AND token = ?", u.Id, token)
+	})
 }
 
 // Delete 删除用户和oauth信息
@@ -255,13 +243,16 @@ func (us *UserService) Delete(u *model.User) error {
 		tx.Rollback()
 		return err
 	}
-	tx.Commit()
-	// 删除关联的peer
-	if err := AllService.PeerService.EraseUserId(u.Id); err != nil {
-		Logger.Warn("User deleted successfully, but failed to unlink peer.")
-		return nil
+	if err := tx.Model(&model.Peer{}).Where("user_id = ?", u.Id).
+		UpdateColumns(map[string]any{"user_id": 0, "session_bound": false}).Error; err != nil {
+		tx.Rollback()
+		return err
 	}
-	return nil
+	if err := tx.Where("user_id = ?", u.Id).Delete(&model.UserToken{}).Error; err != nil {
+		tx.Rollback()
+		return err
+	}
+	return tx.Commit().Error
 }
 
 // Update 更新
@@ -278,19 +269,11 @@ func (us *UserService) Update(u *model.User) error {
 	return DB.Model(u).Updates(u).Error
 }
 
-// FlushToken 清空token
+// FlushToken revokes the user's active and expired tokens.
 func (us *UserService) FlushToken(u *model.User) error {
-	return DB.Where("user_id = ?", u.Id).Delete(&model.UserToken{}).Error
-}
-
-// FlushTokenByUuid 清空token
-func (us *UserService) FlushTokenByUuid(uuid string) error {
-	return DB.Where("device_uuid = ?", uuid).Delete(&model.UserToken{}).Error
-}
-
-// FlushTokenByUuids 清空token
-func (us *UserService) FlushTokenByUuids(uuids []string) error {
-	return DB.Where("device_uuid in (?)", uuids).Delete(&model.UserToken{}).Error
+	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("user_id = ?", u.Id)
+	})
 }
 
 // UpdatePassword 更新密码
@@ -410,13 +393,6 @@ func (us *UserService) UserThirdInfo(userId uint, op string) *model.UserThird {
 	return ut
 }
 
-// FindLatestUserIdFromLoginLogByUuid 根据uuid和设备id查找最后登录的用户id
-func (us *UserService) FindLatestUserIdFromLoginLogByUuid(uuid string, deviceId string) uint {
-	llog := &model.LoginLog{}
-	DB.Where("uuid = ? and device_id = ?", uuid, deviceId).Order("id desc").First(llog)
-	return llog.UserId
-}
-
 // IsPasswordEmptyById 根据用户id判断密码是否为空，主要用于第三方登录的自动注册
 func (us *UserService) IsPasswordEmptyById(id uint) bool {
 	u := &model.User{}
@@ -477,7 +453,9 @@ func (us *UserService) TokenInfoById(id uint) *model.UserToken {
 }
 
 func (us *UserService) DeleteToken(l *model.UserToken) error {
-	return DB.Delete(l).Error
+	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("id = ?", l.Id)
+	})
 }
 
 // Helper functions, used for formatting username
@@ -503,12 +481,14 @@ func (us *UserService) getAdminUserCount() int64 {
 
 // UserTokenExpireTimestamp 生成用户token过期时间
 func (us *UserService) UserTokenExpireTimestamp() int64 {
-	exp := Config.App.TokenExpire
-	if exp == 0 {
-		//默认七天
-		exp = 604800
+	return time.Now().Add(us.userTokenDuration()).Unix()
+}
+
+func (us *UserService) userTokenDuration() time.Duration {
+	if Config.App.TokenExpire == 0 {
+		return 7 * 24 * time.Hour
 	}
-	return time.Now().Add(exp).Unix()
+	return Config.App.TokenExpire
 }
 
 func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
@@ -521,13 +501,15 @@ func (us *UserService) AutoRefreshAccessToken(ut *model.UserToken) {
 	if len(ut.Token) == 32 {
 		return
 	}
-	if ut.ExpiredAt-time.Now().Unix() < Config.App.TokenExpire.Milliseconds()/3000 {
+	if ut.ExpiredAt-time.Now().Unix() < int64(us.userTokenDuration()/(3*time.Second)) {
 		us.RefreshAccessToken(ut)
 	}
 }
 
 func (us *UserService) BatchDeleteUserToken(ids []uint) error {
-	return DB.Where("id in ?", ids).Delete(&model.UserToken{}).Error
+	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+		return tx.Where("id IN ?", ids)
+	})
 }
 
 func (us *UserService) VerifyJWT(token string) (uint, error) {
