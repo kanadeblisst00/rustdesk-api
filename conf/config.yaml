@@ -27,13 +27,6 @@ gorm:
   type: "sqlite"
   max-idle-conns: 10
   max-open-conns: 100
-mysql:
-  username: ""
-  password: ""
-  addr: ""
-  dbname: ""
-  tls: "false" # true / false / skip-verify / custom
-
 postgresql:
   host: "127.0.0.1"
   port: "5432"

@@ -150,7 +150,8 @@ displaying data.Frontend code is available at [rustdesk-api-web](https://github.
 
 * [Config File](./conf/config.yaml)
 * Modify the configuration in `conf/config.yaml`. 
-* If `gorm.type` is set to `sqlite`, MySQL-related configurations are not required.
+* SQLite is the default. For PostgreSQL, set `gorm.type` to `postgresql` and fill in the `postgresql` settings.
+* Create the application database in PostgreSQL first. Grant the application role permission to create, modify, read, and write tables in the target schema. The service initializes or upgrades its tables at startup. Back up and migrate existing business data separately before changing database engines.
 * Language support: `en` and `zh-CN` are supported. The default is `zh-CN`.
 
 
@@ -178,16 +179,18 @@ The table below does not list all configurations. Please refer to the configurat
 | ----- GIN Configuration -----                          | ---------------------------------------                                                                                                             | ----------------------------- |
 | RUSTDESK_API_GIN_TRUST_PROXY                           | Trusted proxy IPs or CIDRs, separated by commas. Defaults to the direct connection IP.                                                              | 192.168.1.2,192.168.1.3       |
 | ----- GORM Configuration -----                         | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_GORM_TYPE                                 | Database type (`sqlite` or `mysql`). Default is `sqlite`.                                                                                           | sqlite                        |
+| RUSTDESK_API_GORM_TYPE                                 | Database type (`sqlite` or `postgresql`). Default is `sqlite`.                                                                                           | sqlite                        |
 | RUSTDESK_API_GORM_MAX_IDLE_CONNS                       | Maximum idle connections                                                                                                                            | 10                            |
 | RUSTDESK_API_GORM_MAX_OPEN_CONNS                       | Maximum open connections                                                                                                                            | 100                           |
 | RUSTDESK_API_RUSTDESK_PERSONAL                         | Open Personal Api 1:Enable,0:Disable                                                                                                                | 1                             |
-| ----- MYSQL Configuration -----                        | ---------------------------------------                                                                                                             | ----------------------------- |
-| RUSTDESK_API_MYSQL_USERNAME                            | MySQL username                                                                                                                                      | root                          |
-| RUSTDESK_API_MYSQL_PASSWORD                            | MySQL password                                                                                                                                      | 111111                        |
-| RUSTDESK_API_MYSQL_ADDR                                | MySQL address                                                                                                                                       | 192.168.1.66:3306             |
-| RUSTDESK_API_MYSQL_DBNAME                              | MySQL database name                                                                                                                                 | rustdesk                      |
-| RUSTDESK_API_MYSQL_TLS                             | Whether to enable TLS, optional values: `true`, `false`, `skip-verify`, `custom` | `false`                       |
+| ----- PostgreSQL Configuration ----- | ---------- | ---------- |
+| RUSTDESK_API_POSTGRESQL_HOST | Database hostname or address | `127.0.0.1` |
+| RUSTDESK_API_POSTGRESQL_PORT | Database port | `5432` |
+| RUSTDESK_API_POSTGRESQL_USER | Database user | `rustdesk` |
+| RUSTDESK_API_POSTGRESQL_PASSWORD | Database password | |
+| RUSTDESK_API_POSTGRESQL_DBNAME | Existing database name | `rustdesk` |
+| RUSTDESK_API_POSTGRESQL_SSLMODE | TLS mode. Use `verify-full` to verify the server certificate and hostname across hosts. | `verify-full` |
+| RUSTDESK_API_POSTGRESQL_TIME_ZONE | Database connection time zone | `Asia/Shanghai` |
 | ----- RUSTDESK Configuration -----                     | ---------------------------------------                                                                                                             | ----------------------------- |
 | RUSTDESK_API_RUSTDESK_ID_SERVER                        | Rustdesk ID server address                                                                                                                          | 192.168.1.66:21116            |
 | RUSTDESK_API_RUSTDESK_RELAY_SERVER                     | Rustdesk relay server address                                                                                                                       | 192.168.1.66:21117            |

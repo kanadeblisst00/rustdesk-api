@@ -153,7 +153,8 @@
 
 * [配置文件](./conf/config.yaml)
 * 参考`conf/config.yaml`配置文件，修改相关配置。
-* 如果`gorm.type`是`sqlite`，则不需要配置mysql相关配置。
+* SQLite 是默认数据库。使用 PostgreSQL 时，将 `gorm.type` 设为 `postgresql`，并填写 `postgresql` 配置。
+* 先在 PostgreSQL 中创建应用数据库，并为应用账号授予在目标 schema 中创建、修改和读写表的权限。服务启动时会初始化或升级表结构。切换数据库引擎前，需另行备份和迁移已有业务数据。
 * 语言如果不设置默认为`zh-CN`
 
 ### 环境变量
@@ -180,16 +181,18 @@
 | -----GIN配置-----                                        | ----------                                                                     | ----------                   |
 | RUSTDESK_API_GIN_TRUST_PROXY                           | 信任的代理 IP 或 CIDR 列表，以 `,` 分隔。默认使用直接连接的 IP。                                  | 192.168.1.2,192.168.1.3      |
 | -----GORM配置-----                                       | ----------                                                                     | ---------------------------  |
-| RUSTDESK_API_GORM_TYPE                                 | 数据库类型sqlite或者mysql，默认sqlite                                                    | sqlite                       |
+| RUSTDESK_API_GORM_TYPE                                 | 数据库类型为 `sqlite` 或 `postgresql`，默认 `sqlite`                                                    | sqlite                       |
 | RUSTDESK_API_GORM_MAX_IDLE_CONNS                       | 数据库最大空闲连接数                                                                     | 10                           |
 | RUSTDESK_API_GORM_MAX_OPEN_CONNS                       | 数据库最大打开连接数                                                                     | 100                          |
 | RUSTDESK_API_RUSTDESK_PERSONAL                         | 是否启用个人版API， 1:启用,0:不启用； 默认启用                                                   | 1                            |
-| -----MYSQL配置-----                                      | ----------                                                                     | ----------                   |
-| RUSTDESK_API_MYSQL_USERNAME                            | mysql用户名                                                                       | root                         |
-| RUSTDESK_API_MYSQL_PASSWORD                            | mysql密码                                                                        | 111111                       |
-| RUSTDESK_API_MYSQL_ADDR                                | mysql地址                                                                        | 192.168.1.66:3306            |
-| RUSTDESK_API_MYSQL_DBNAME                              | mysql数据库名                                                                      | rustdesk                     |
-| RUSTDESK_API_MYSQL_TLS                             | 是否启用TLS, 可选值: `true`, `false`, `skip-verify`, `custom` | `false`                      |
+| -----PostgreSQL 配置----- | ---------- | ---------- |
+| RUSTDESK_API_POSTGRESQL_HOST | 数据库主机名或地址 | `127.0.0.1` |
+| RUSTDESK_API_POSTGRESQL_PORT | 数据库端口 | `5432` |
+| RUSTDESK_API_POSTGRESQL_USER | 数据库用户名 | `rustdesk` |
+| RUSTDESK_API_POSTGRESQL_PASSWORD | 数据库密码 | |
+| RUSTDESK_API_POSTGRESQL_DBNAME | 已创建的数据库名 | `rustdesk` |
+| RUSTDESK_API_POSTGRESQL_SSLMODE | TLS 模式，跨主机部署可用 `verify-full` 校验证书和主机名 | `verify-full` |
+| RUSTDESK_API_POSTGRESQL_TIME_ZONE | 数据库连接时区 | `Asia/Shanghai` |
 | -----RUSTDESK配置-----                                   | ----------                                                                     | ----------                   |
 | RUSTDESK_API_RUSTDESK_ID_SERVER                        | Rustdesk的id服务器地址                                                               | 192.168.1.66:21116           |
 | RUSTDESK_API_RUSTDESK_RELAY_SERVER                     | Rustdesk的relay服务器地址                                                            | 192.168.1.66:21117           |

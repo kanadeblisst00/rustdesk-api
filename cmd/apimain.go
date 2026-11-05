@@ -23,6 +23,7 @@ import (
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 const DatabaseVersion = 267
@@ -132,44 +133,11 @@ func InitGlobal() error {
 			DB:       global.Config.Cache.RedisDb,
 		})
 	}
-	//gorm
-	if global.Config.Gorm.Type == config.TypeMysql {
-
-		dsn := fmt.Sprintf("%s:%s@(%s)/%s?charset=utf8mb4&parseTime=True&loc=Local&tls=%s",
-			global.Config.Mysql.Username,
-			global.Config.Mysql.Password,
-			global.Config.Mysql.Addr,
-			global.Config.Mysql.Dbname,
-			global.Config.Mysql.Tls,
-		)
-
-		global.DB = orm.NewMysql(&orm.MysqlConfig{
-			Dsn:          dsn,
-			MaxIdleConns: global.Config.Gorm.MaxIdleConns,
-			MaxOpenConns: global.Config.Gorm.MaxOpenConns,
-		}, global.Logger)
-	} else if global.Config.Gorm.Type == config.TypePostgresql {
-		dsn := fmt.Sprintf("host=%s port=%s user=%s password=%s dbname=%s sslmode=%s TimeZone=%s",
-			global.Config.Postgresql.Host,
-			global.Config.Postgresql.Port,
-			global.Config.Postgresql.User,
-			global.Config.Postgresql.Password,
-			global.Config.Postgresql.Dbname,
-			global.Config.Postgresql.Sslmode,
-			global.Config.Postgresql.TimeZone,
-		)
-		global.DB = orm.NewPostgresql(&orm.PostgresqlConfig{
-			Dsn:          dsn,
-			MaxIdleConns: global.Config.Gorm.MaxIdleConns,
-			MaxOpenConns: global.Config.Gorm.MaxOpenConns,
-		}, global.Logger)
-	} else {
-		//sqlite
-		global.DB = orm.NewSqlite(&orm.SqliteConfig{
-			MaxIdleConns: global.Config.Gorm.MaxIdleConns,
-			MaxOpenConns: global.Config.Gorm.MaxOpenConns,
-		}, global.Logger)
+	db, err := openDatabase(&global.Config, global.Logger)
+	if err != nil {
+		return err
 	}
+	global.DB = db
 
 	//validator
 	global.ApiInitValidator()
@@ -203,45 +171,34 @@ func InitGlobal() error {
 	return DatabaseAutoUpdate()
 }
 
+func openDatabase(cfg *config.Config, logWriter gormlogger.Writer) (*gorm.DB, error) {
+	var db *gorm.DB
+	var err error
+	switch cfg.Gorm.Type {
+	case config.TypePostgresql:
+		db, err = orm.NewPostgresql(&orm.PostgresqlConfig{
+			Dsn:          cfg.Postgresql.DSN(),
+			MaxIdleConns: cfg.Gorm.MaxIdleConns,
+			MaxOpenConns: cfg.Gorm.MaxOpenConns,
+		}, logWriter)
+	case "", config.TypeSqlite:
+		db, err = orm.NewSqlite(&orm.SqliteConfig{
+			MaxIdleConns: cfg.Gorm.MaxIdleConns,
+			MaxOpenConns: cfg.Gorm.MaxOpenConns,
+		}, logWriter)
+	default:
+		return nil, fmt.Errorf("unsupported gorm.type %q (use %s or %s)", cfg.Gorm.Type, config.TypePostgresql, config.TypeSqlite)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open %s database: %w", cfg.Gorm.Type, err)
+	}
+	return db, nil
+}
+
 func DatabaseAutoUpdate() error {
 	version := DatabaseVersion
 
 	db := global.DB
-
-	if global.Config.Gorm.Type == config.TypeMysql {
-		//检查存不存在数据库，不存在则创建
-		dbName := db.Migrator().CurrentDatabase()
-		if dbName == "" {
-			dbName = global.Config.Mysql.Dbname
-			// 移除 DSN 中的数据库名称，以便初始连接时不指定数据库
-			dsnWithoutDB := fmt.Sprintf("%s:%s@(%s)/%s?charset=utf8mb4&parseTime=True&loc=Local",
-				global.Config.Mysql.Username,
-				global.Config.Mysql.Password,
-				global.Config.Mysql.Addr,
-				"",
-			)
-
-			//新链接
-			dbWithoutDB := orm.NewMysql(&orm.MysqlConfig{
-				Dsn: dsnWithoutDB,
-			}, global.Logger)
-			// 获取底层的 *sql.DB 对象，并确保在程序退出时关闭连接
-			sqlDBWithoutDB, err := dbWithoutDB.DB()
-			if err != nil {
-				return fmt.Errorf("获取底层 *sql.DB 对象失败: %w", err)
-			}
-			defer func() {
-				if err := sqlDBWithoutDB.Close(); err != nil {
-					global.Logger.Errorf("关闭连接失败: %v", err)
-				}
-			}()
-
-			err = dbWithoutDB.Exec("CREATE DATABASE IF NOT EXISTS " + dbName + " DEFAULT CHARSET utf8mb4").Error
-			if err != nil {
-				return fmt.Errorf("创建数据库失败: %w", err)
-			}
-		}
-	}
 
 	var previous model.Version
 	if db.Migrator().HasTable(&model.Version{}) {

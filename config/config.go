@@ -38,7 +38,6 @@ type Config struct {
 	App        App
 	Admin      Admin
 	Gorm       Gorm
-	Mysql      Mysql
 	Postgresql Postgresql
 	Gin        Gin
 	Logger     Logger
@@ -71,6 +70,14 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	v.SetEnvPrefix("RUSTDESK_API")
 	v.SetDefault("app.ban-threshold", 10)
 	v.SetDefault("app.audit-allowed-sources", "")
+	v.SetDefault("gorm.type", TypeSqlite)
+	v.SetDefault("postgresql.host", "127.0.0.1")
+	v.SetDefault("postgresql.port", "5432")
+	v.SetDefault("postgresql.user", "")
+	v.SetDefault("postgresql.password", "")
+	v.SetDefault("postgresql.dbname", "postgres")
+	v.SetDefault("postgresql.sslmode", "disable")
+	v.SetDefault("postgresql.time-zone", "Asia/Shanghai")
 	v.SetConfigFile(path)
 	v.SetConfigType("yaml")
 	err := v.ReadInConfig()
