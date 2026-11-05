@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/model"
+	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
 )
 
@@ -107,9 +108,8 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		if rec := postWithToken("/api/logout", "", login.AccessToken); rec.Code != stdhttp.StatusInternalServerError {
 			t.Fatalf("logout returned HTTP %d after rollback", rec.Code)
 		}
-		var session model.UserToken
-		if err := db.Where("token = ?", login.AccessToken).First(&session).Error; err != nil {
-			t.Fatalf("logout removed the session despite rollback: %v", err)
+		if user, _ := service.AllService.UserService.InfoByAccessToken(login.AccessToken); user.Id == 0 {
+			t.Fatal("logout removed the session despite rollback")
 		}
 		if err := db.Exec("DROP TRIGGER reject_owner_clear").Error; err != nil {
 			t.Fatal(err)

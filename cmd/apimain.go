@@ -26,7 +26,7 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-const DatabaseVersion = 267
+const DatabaseVersion = 268
 
 // @title 管理系统API
 // @version 1.0
@@ -209,10 +209,10 @@ func DatabaseAutoUpdate() error {
 	if previous.Version >= uint(version) {
 		return nil
 	}
-	return Migrate(uint(version), previous)
+	return Migrate(uint(version))
 }
 
-func Migrate(version uint, previous model.Version) error {
+func Migrate(version uint) error {
 	global.Logger.Info("Migrating....", version)
 	err := global.DB.AutoMigrate(
 		&model.Version{},
@@ -240,6 +240,21 @@ func Migrate(version uint, previous model.Version) error {
 
 	var initialPassword string
 	err = global.DB.Transaction(func(tx *gorm.DB) error {
+		// Serialize data migrations and recheck the version after taking the lock.
+		lockSQL := "UPDATE versions SET id = id WHERE 1 = 0"
+		if tx.Dialector.Name() == "postgres" {
+			lockSQL = "LOCK TABLE versions IN SHARE ROW EXCLUSIVE MODE"
+		}
+		if err := tx.Exec(lockSQL).Error; err != nil {
+			return err
+		}
+		var previous model.Version
+		if err := tx.Last(&previous).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return err
+		}
+		if previous.Version >= version {
+			return nil
+		}
 		if previous.Id != 0 && previous.Version < 245 {
 			for _, query := range []string{
 				"update oauths set oauth_type = op",
@@ -267,12 +282,11 @@ func Migrate(version uint, previous model.Version) error {
 				return err
 			}
 		}
-
-		var versionCount int64
-		if err := tx.Model(&model.Version{}).Count(&versionCount).Error; err != nil {
-			return err
+		if err := service.MigrateSessionTokens(tx, global.Jwt); err != nil {
+			return fmt.Errorf("迁移会话令牌摘要: %w", err)
 		}
-		if versionCount == 0 {
+
+		if previous.Id == 0 {
 			localizer := global.Localizer("")
 			defaultName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "DefaultGroup"})
 			shareName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "ShareGroup"})

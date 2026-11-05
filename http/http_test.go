@@ -164,6 +164,9 @@ func TestAuthenticationRoutes(t *testing.T) {
 			}
 			_, stored := service.AllService.UserService.InfoByAccessToken(token)
 			sum := sha256.Sum256([]byte(token))
+			if stored.Token != "" || stored.TokenDigest != hex.EncodeToString(sum[:]) {
+				t.Fatal("session lookup did not return digest-only storage")
+			}
 			want := fmt.Sprintf("%x****%x", sum[:2], sum[2:4])
 			var matched bool
 			for _, row := range rows {
@@ -181,6 +184,10 @@ func TestAuthenticationRoutes(t *testing.T) {
 			_, replay := request(t, "GET", "/api/admin/user/current", "", want, ip, "")
 			if replay.Code != stdhttp.StatusForbidden {
 				t.Fatal("session fingerprint was accepted as a credential")
+			}
+			_, digestReplay := request(t, "GET", "/api/admin/user/current", "", stored.TokenDigest, ip, "")
+			if digestReplay.Code != stdhttp.StatusForbidden {
+				t.Fatal("stored digest was accepted as a credential")
 			}
 		}
 
@@ -276,14 +283,15 @@ func TestAuthenticationRoutes(t *testing.T) {
 	})
 
 	t.Run("legacy token remains valid until its stored expiry", func(t *testing.T) {
-		legacy := model.UserToken{
-			UserId: user.Id, Token: strings.Repeat("a", 32), ExpiredAt: time.Now().Add(time.Minute).Unix(),
-		}
+		token := strings.Repeat("a", 32)
+		sum := sha256.Sum256([]byte(token))
+		legacy := model.UserToken{UserId: user.Id, TokenDigest: hex.EncodeToString(sum[:]),
+			LegacyToken: true, ExpiredAt: time.Now().Add(time.Minute).Unix()}
 		if err := db.Create(&legacy).Error; err != nil {
 			t.Fatal(err)
 		}
-		_, res := request(t, "GET", "/api/admin/user/current", "", legacy.Token, "192.0.2.4", "")
-		_, stored := service.AllService.UserService.InfoByAccessToken(legacy.Token)
+		_, res := request(t, "GET", "/api/admin/user/current", "", token, "192.0.2.4", "")
+		_, stored := service.AllService.UserService.InfoByAccessToken(token)
 		if res.Code != 0 || stored.ExpiredAt != legacy.ExpiredAt {
 			t.Fatalf("legacy token returned code %d, stored expiry %d, want %d", res.Code, stored.ExpiredAt, legacy.ExpiredAt)
 		}
@@ -304,11 +312,21 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if userID, err := global.Jwt.ParseToken(clientToken); err != nil || userID != admin.Id {
 			t.Fatalf("client token has user %d, error %v", userID, err)
 		}
+		_, stored := service.AllService.UserService.InfoByAccessToken(clientToken)
+		if stored.JWTProof == "" || stored.JWTExpiresAt != stored.ExpiredAt {
+			t.Fatal("JWT session was not bounded by its signed expiry")
+		}
 		_, logout := request(t, "POST", "/api/admin/logout", "", webToken, ip, "")
 		_, revoked := request(t, "GET", "/api/admin/user/current", "", webToken, ip, "")
 		_, active := request(t, "GET", "/api/admin/user/current", "", clientToken, ip, "")
 		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || active.Code != 0 {
 			t.Fatalf("logout, revoked and active JWT codes = %d, %d, %d", logout.Code, revoked.Code, active.Code)
+		}
+		global.Jwt = jwt.NewJwt("replacement-test-key", time.Hour)
+		service.Jwt = global.Jwt
+		_, rotated := request(t, "GET", "/api/admin/user/current", "", clientToken, ip, "")
+		if rotated.Code != stdhttp.StatusForbidden {
+			t.Fatal("previous signing key still authorized the session")
 		}
 	})
 	t.Run("additional security boundaries", func(t *testing.T) {

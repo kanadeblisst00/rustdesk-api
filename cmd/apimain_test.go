@@ -1,15 +1,19 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"log"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/sirupsen/logrus"
@@ -33,16 +37,16 @@ func TestOpenDatabaseRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestDatabaseMigrationAuditReceipts(t *testing.T) {
-	prevDB, prevConfig, prevLogger, prevLocalizer := global.DB, global.Config, global.Logger, global.Localizer
+	prevDB, prevConfig, prevLogger, prevLocalizer, prevJWT := global.DB, global.Config, global.Logger, global.Localizer, global.Jwt
 	t.Cleanup(func() {
-		global.DB, global.Config, global.Logger, global.Localizer = prevDB, prevConfig, prevLogger, prevLocalizer
+		global.DB, global.Config, global.Logger, global.Localizer, global.Jwt = prevDB, prevConfig, prevLogger, prevLocalizer, prevJWT
 	})
 	global.Config.Gorm.Type = config.TypeSqlite
 	global.Logger = logrus.New()
 	global.Logger.SetOutput(io.Discard)
 	global.Localizer = func(string) *i18n.Localizer { return i18n.NewLocalizer(i18n.NewBundle(language.English), "en") }
 
-	for _, from := range []uint{0, 265, 266} {
+	for _, from := range []uint{0, 265, 266, 267} {
 		t.Run(fmt.Sprint(from), func(t *testing.T) {
 			db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "migration.sqlite")), &gorm.Config{})
 			if err != nil {
@@ -72,6 +76,24 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 				}
 			}
 
+			var oldTokens []string
+			if from == 267 {
+				global.Jwt = jwt.NewJwt("migration-test-key", time.Hour)
+				oldTokens = []string{strings.Repeat("b", 32), global.Jwt.GenerateToken(42), global.Jwt.GenerateToken(99)}
+				if err := db.Exec("CREATE TABLE user_tokens (id integer PRIMARY KEY, user_id integer NOT NULL DEFAULT 0, token text NOT NULL DEFAULT '', expired_at integer NOT NULL DEFAULT 0)").Error; err != nil {
+					t.Fatal(err)
+				}
+				if err := db.Exec("CREATE INDEX idx_user_tokens_token ON user_tokens(token)").Error; err != nil {
+					t.Fatal(err)
+				}
+				for i, token := range oldTokens {
+					if err := db.Exec("INSERT INTO user_tokens (id, user_id, token, expired_at) VALUES (?, ?, ?, ?)",
+						i+1, 42, token, time.Now().Add(2*time.Hour).Unix()).Error; err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
 			if err := db.Exec("CREATE TRIGGER fail_version BEFORE INSERT ON versions BEGIN SELECT RAISE(ABORT, 'simulated migration failure'); END").Error; err != nil {
 				t.Fatal(err)
 			}
@@ -84,6 +106,12 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			}
 			if newest.Version != from {
 				t.Fatalf("failed migration recorded version %d", newest.Version)
+			}
+			if from == 267 {
+				var token string
+				if err := db.Raw("SELECT token FROM user_tokens WHERE id = 1").Scan(&token).Error; err != nil || token != oldTokens[0] {
+					t.Fatal("failed migration changed the old session data or removed its column")
+				}
 			}
 			var users int64
 			if err := db.Model(&model.User{}).Count(&users).Error; err != nil || users != 0 {
@@ -102,6 +130,28 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			}
 			if !db.Migrator().HasTable(&model.AuditReceipt{}) {
 				t.Fatal("migration did not create the audit receipt table")
+			}
+			if from == 267 {
+				if db.Migrator().HasColumn("user_tokens", "token") {
+					t.Fatal("plaintext token column still exists")
+				}
+				var sessions []model.UserToken
+				if err := db.Order("id").Find(&sessions).Error; err != nil || len(sessions) != len(oldTokens) {
+					t.Fatalf("unexpected number of migrated sessions or error: %d, %v", len(sessions), err)
+				}
+				for i, session := range sessions {
+					sum := sha256.Sum256([]byte(oldTokens[i]))
+					if session.TokenDigest != hex.EncodeToString(sum[:]) || session.Token != "" {
+						t.Fatalf("session %d was not converted to a digest", i+1)
+					}
+				}
+				if !sessions[0].LegacyToken || sessions[1].JWTProof == "" || sessions[1].JWTExpiresAt != sessions[1].ExpiredAt ||
+					sessions[2].JWTExpiresAt != -1 || sessions[2].JWTProof != "" {
+					t.Fatal("legacy or JWT session metadata was migrated incorrectly")
+				}
+				if err := DatabaseAutoUpdate(); err != nil {
+					t.Fatalf("could not restart after migrating sessions: %v", err)
+				}
 			}
 			if from != 0 {
 				if err := db.Where("peer_id = ?", "previous-audit").First(&model.AuditFile{}).Error; err != nil {

@@ -45,12 +45,13 @@ func reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) error {
 	if peer == nil || (peer.UserId != 0 && !peer.SessionBound) {
 		return nil
 	}
+	now := time.Now().Unix()
 	var sessions []model.UserToken
 	if err := tx.Model(&model.UserToken{}).
-		Select("user_tokens.user_id", "user_tokens.device_id", "user_tokens.device_uuid", "user_tokens.token").
+		Select("user_tokens.*").
 		Joins("JOIN users ON users.id = user_tokens.user_id").
 		Where("device_id = ? AND device_uuid = ? AND expired_at >= ? AND users.status = ?",
-			peer.Id, peer.Uuid, time.Now().Unix(), model.COMMON_STATUS_ENABLE).
+			peer.Id, peer.Uuid, now, model.COMMON_STATUS_ENABLE).
 		Order("user_tokens.id").Find(&sessions).Error; err != nil {
 		return err
 	}
@@ -59,11 +60,8 @@ func reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) error {
 		if session.DeviceId != peer.Id || session.DeviceUuid != peer.Uuid {
 			continue
 		}
-		if Jwt != nil && len(Jwt.Key) > 0 {
-			id, err := Jwt.ParseToken(session.Token)
-			if err != nil || id != session.UserId {
-				continue
-			}
+		if !activeSession(&session, now) {
+			continue
 		}
 		if session.UserId == peer.UserId {
 			return nil

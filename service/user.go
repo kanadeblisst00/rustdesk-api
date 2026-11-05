@@ -2,7 +2,6 @@ package service
 
 import (
 	cryptorand "crypto/rand"
-	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -98,11 +97,11 @@ func (us *UserService) InfoByUsernamePassword(username, password string) *model.
 func (us *UserService) InfoByAccessToken(token string) (*model.User, *model.UserToken) {
 	u := &model.User{}
 	ut := &model.UserToken{}
-	DB.Where("token = ?", token).First(ut)
-	if ut.Id == 0 {
+	if token == "" {
 		return u, ut
 	}
-	if ut.ExpiredAt < time.Now().Unix() {
+	DB.Where("token_digest = ?", tokenDigest(token)).First(ut)
+	if ut.Id == 0 || !activeSession(ut, time.Now().Unix()) {
 		return u, ut
 	}
 	DB.Where("id = ?", ut.UserId).First(u)
@@ -150,6 +149,11 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		DeviceUuid: llog.Uuid,
 		DeviceId:   llog.DeviceId,
 		ExpiredAt:  us.UserTokenExpireTimestamp(),
+	}
+	setSessionToken(ut, token, Jwt)
+	if !activeSession(ut, time.Now().Unix()) {
+		Logger.Error("Failed to initialize user session credentials")
+		return nil
 	}
 	if err := DB.Transaction(func(tx *gorm.DB) error {
 		current, err := lockSessionUser(tx, u.Id)
@@ -254,7 +258,7 @@ func (us *UserService) Create(u *model.User) error {
 // Logout revokes the token and reconciles any session-owned device.
 func (us *UserService) Logout(u *model.User, token string) error {
 	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("user_id = ? AND token = ?", u.Id, token)
+		return tx.Where("user_id = ? AND token_digest = ?", u.Id, tokenDigest(token))
 	})
 }
 
@@ -507,10 +511,10 @@ func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *mod
 	tx.Find(&res.UserTokens)
 	for i := range res.UserTokens {
 		session := &res.UserTokens[i]
-		fingerprint := sha256.Sum256([]byte(session.Token))
-		preview := hex.EncodeToString(fingerprint[:4])
-		session.TokenPreview = preview[:4] + "****" + preview[4:]
-		session.Token = ""
+		session.TokenPreview = "************"
+		if len(session.TokenDigest) >= 8 {
+			session.TokenPreview = session.TokenDigest[:4] + "****" + session.TokenDigest[4:8]
+		}
 	}
 	return res
 }
@@ -561,15 +565,24 @@ func (us *UserService) userTokenDuration() time.Duration {
 }
 
 func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
-	ut.ExpiredAt = us.UserTokenExpireTimestamp()
-	DB.Model(ut).Update("expired_at", ut.ExpiredAt)
+	now := time.Now().Unix()
+	if ut.LegacyToken || !activeSession(ut, now) {
+		return
+	}
+	expiresAt := us.UserTokenExpireTimestamp()
+	if ut.JWTExpiresAt > 0 {
+		expiresAt = min(expiresAt, ut.JWTExpiresAt)
+	}
+	if expiresAt <= ut.ExpiredAt {
+		return
+	}
+	result := DB.Model(ut).Where("expired_at >= ? AND expired_at < ?", now, expiresAt).Update("expired_at", expiresAt)
+	if result.Error == nil && result.RowsAffected == 1 {
+		ut.ExpiredAt = expiresAt
+	}
 }
 
 func (us *UserService) AutoRefreshAccessToken(ut *model.UserToken) {
-	// Legacy MD5 tokens retain their stored expiry and cannot extend it.
-	if len(ut.Token) == 32 {
-		return
-	}
 	if ut.ExpiredAt-time.Now().Unix() < int64(us.userTokenDuration()/(3*time.Second)) {
 		us.RefreshAccessToken(ut)
 	}
@@ -579,10 +592,6 @@ func (us *UserService) BatchDeleteUserToken(ids []uint) error {
 	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
 		return tx.Where("id IN ?", ids)
 	})
-}
-
-func (us *UserService) VerifyJWT(token string) (uint, error) {
-	return Jwt.ParseToken(token)
 }
 
 // IsUsernameExists 判断用户名是否存在, it will check the internal database and LDAP(if enabled)

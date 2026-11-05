@@ -152,6 +152,7 @@ displaying data.Frontend code is available at [rustdesk-api-web](https://github.
 * Modify the configuration in `conf/config.yaml`. 
 * SQLite is the default. For PostgreSQL, set `gorm.type` to `postgresql` and fill in the `postgresql` settings.
 * Create the application database in PostgreSQL first. Grant the application role permission to create, modify, read, and write tables in the target schema. The service initializes or upgrades its tables at startup. Back up and migrate existing business data separately before changing database engines.
+* Database version 268 converts stored session tokens to digests. Back up the database, stop the old instances, and start one upgraded instance to run the migration. Keep the existing JWT signing key to preserve valid JWT sessions. To return to an older release, restore the pre-upgrade backup.
 * Language support: `en` and `zh-CN` are supported. The default is `zh-CN`.
 
 

@@ -1,10 +1,12 @@
 package jwt
 
 import (
+	"errors"
 	"fmt"
+	"time"
+
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"time"
 )
 
 type Jwt struct {
@@ -50,14 +52,24 @@ func (s *Jwt) GenerateToken(userId uint) string {
 }
 
 func (s *Jwt) ParseToken(tokenString string) (uint, error) {
-	token, err := jwt.ParseWithClaims(tokenString, &UserClaims{}, func(token *jwt.Token) (interface{}, error) {
+	id, _, err := s.ParseSession(tokenString)
+	return id, err
+}
+
+// ParseSession validates an issued JWT and returns its account and expiry.
+func (s *Jwt) ParseSession(tokenString string) (uint, int64, error) {
+	if len(s.Key) == 0 {
+		return 0, 0, errors.New("JWT signing key is empty")
+	}
+	claims := &UserClaims{}
+	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 		return s.Key, nil
-	})
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	if claims, ok := token.Claims.(*UserClaims); ok && token.Valid {
-		return claims.UserId, nil
+	if !token.Valid || claims.UserId == 0 || claims.ExpiresAt == nil {
+		return 0, 0, errors.New("invalid JWT session claims")
 	}
-	return 0, err
+	return claims.UserId, claims.ExpiresAt.Unix(), nil
 }
