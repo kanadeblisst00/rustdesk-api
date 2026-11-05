@@ -1,6 +1,8 @@
 package http
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -87,10 +89,14 @@ func TestAuthenticationRoutes(t *testing.T) {
 	}
 
 	type result struct {
-		Code        int
-		Error       string
-		AccessToken string `json:"access_token"`
-		Data        struct{ Token string }
+		Code         int
+		Error        string
+		AccessToken  string `json:"access_token"`
+		CacheControl string `json:"-"`
+		Data         struct {
+			Token string
+			List  json.RawMessage
+		}
 	}
 	request := func(t *testing.T, method, path, body, token, ip, forwardedIP string) (int, result) {
 		t.Helper()
@@ -105,6 +111,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 			t.Fatalf("%s %s returned invalid JSON: %s", method, path, rec.Body.String())
 		}
+		res.CacheControl = rec.Header().Get("Cache-Control")
 		return rec.Code, res
 	}
 	login := func(t *testing.T, path, name, ip string) string {
@@ -118,8 +125,89 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if status != stdhttp.StatusOK || res.Code != 0 || token == "" {
 			t.Fatalf("login returned HTTP %d, code %d, error %q", status, res.Code, res.Error)
 		}
+		if res.CacheControl != "no-store" {
+			t.Fatalf("%s login response is cacheable", path)
+		}
 		return token
 	}
+
+	t.Run("session list shows fingerprints and revokes by record ID", func(t *testing.T) {
+		const ip = "192.0.2.8"
+		adminToken := login(t, "/api/admin/login", "admin", ip)
+		clientToken := login(t, "/api/login", "member", ip)
+		memberToken := login(t, "/api/admin/login", "member", ip)
+		path := fmt.Sprintf("/api/admin/user_token/list?user_id=%d&page=1&page_size=10", user.Id)
+		_, denied := request(t, "GET", path, "", memberToken, ip, "")
+		if denied.Code != stdhttp.StatusForbidden {
+			t.Fatalf("member session list returned code %d, want 403", denied.Code)
+		}
+		_, res := request(t, "GET", path, "", adminToken, ip, "")
+		if res.Code != 0 || res.CacheControl != "no-store" {
+			t.Fatalf("session list returned code %d, cache control %q", res.Code, res.CacheControl)
+		}
+		var rows []struct {
+			Id           uint   `json:"id"`
+			UserId       uint   `json:"user_id"`
+			ExpiredAt    int64  `json:"expired_at"`
+			TokenPreview string `json:"token"`
+		}
+		if err := json.Unmarshal(res.Data.List, &rows); err != nil {
+			t.Fatal(err)
+		}
+		if len(rows) != 2 {
+			t.Fatalf("filtered session count = %d, want 2", len(rows))
+		}
+		ids := make([]uint, 0, len(rows))
+		for _, token := range []string{clientToken, memberToken} {
+			if bytes.Contains(res.Data.List, []byte(token)) {
+				t.Fatal("session list exposed a bearer credential")
+			}
+			_, stored := service.AllService.UserService.InfoByAccessToken(token)
+			sum := sha256.Sum256([]byte(token))
+			want := fmt.Sprintf("%x****%x", sum[:2], sum[2:4])
+			var matched bool
+			for _, row := range rows {
+				if row.Id == stored.Id {
+					if row.UserId != user.Id || row.ExpiredAt != stored.ExpiredAt || row.TokenPreview != want {
+						t.Fatal("session list returned incorrect metadata or preview")
+					}
+					matched = true
+				}
+			}
+			if !matched || stored.Id == 0 {
+				t.Fatal("session list omitted a matching record")
+			}
+			ids = append(ids, stored.Id)
+			_, replay := request(t, "GET", "/api/admin/user/current", "", want, ip, "")
+			if replay.Code != stdhttp.StatusForbidden {
+				t.Fatal("session fingerprint was accepted as a credential")
+			}
+		}
+
+		apiStatus := func(authorization string) int {
+			req := httptest.NewRequest("GET", "/api/user/info", nil)
+			req.Header.Set("Authorization", authorization)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			return rec.Code
+		}
+		if apiStatus("Bearer "+clientToken) != stdhttp.StatusOK ||
+			apiStatus("bearer  "+clientToken) != stdhttp.StatusOK ||
+			apiStatus("Digest "+clientToken) != stdhttp.StatusUnauthorized {
+			t.Fatal("unexpected RustDesk Authorization scheme handling")
+		}
+
+		_, deleted := request(t, "POST", "/api/admin/user_token/delete", fmt.Sprintf(`{"id":%d}`, ids[0]), adminToken, ip, "")
+		_, unaffected := request(t, "GET", "/api/admin/user/current", "", memberToken, ip, "")
+		if deleted.Code != 0 || apiStatus("Bearer "+clientToken) != stdhttp.StatusUnauthorized || unaffected.Code != 0 {
+			t.Fatal("single-record revocation did not isolate the targeted session")
+		}
+		_, batch := request(t, "POST", "/api/admin/user_token/batchDelete", fmt.Sprintf(`{"ids":[%d]}`, ids[1]), adminToken, ip, "")
+		_, revoked := request(t, "GET", "/api/admin/user/current", "", memberToken, ip, "")
+		if batch.Code != 0 || revoked.Code != stdhttp.StatusForbidden {
+			t.Fatal("batch revocation did not invalidate the remaining session")
+		}
+	})
 
 	t.Run("command roles and session revocation", func(t *testing.T) {
 		const ip = "192.0.2.1"

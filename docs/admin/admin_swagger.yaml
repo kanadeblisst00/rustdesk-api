@@ -290,6 +290,13 @@ definitions:
     required:
     - ids
     type: object
+  admin.UserTokenDeleteForm:
+    properties:
+      id:
+        type: integer
+    required:
+    - id
+    type: object
   github_com_lejianwen_rustdesk-api_v2_http_request_admin.Login:
     properties:
       captcha:
@@ -755,7 +762,20 @@ definitions:
       total:
         type: integer
     type: object
-  model.UserToken:
+  model.UserTokenList:
+    properties:
+      list:
+        items:
+          $ref: '#/definitions/model.UserTokenListItem'
+        type: array
+      page:
+        type: integer
+      page_size:
+        type: integer
+      total:
+        type: integer
+    type: object
+  model.UserTokenListItem:
     properties:
       created_at:
         type: string
@@ -768,23 +788,11 @@ definitions:
       id:
         type: integer
       token:
+        description: Masked session fingerprint for display.
         type: string
       updated_at:
         type: string
       user_id:
-        type: integer
-    type: object
-  model.UserTokenList:
-    properties:
-      list:
-        items:
-          $ref: '#/definitions/model.UserToken'
-        type: array
-      page:
-        type: integer
-      page_size:
-        type: integer
-      total:
         type: integer
     type: object
   response.ErrorResponse:
@@ -3950,12 +3958,12 @@ paths:
       - application/json
       description: 登录凭证删除
       parameters:
-      - description: 登录凭证信息
+      - description: 登录凭证记录 ID
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/model.UserToken'
+          $ref: '#/definitions/admin.UserTokenDeleteForm'
       produces:
       - application/json
       responses:

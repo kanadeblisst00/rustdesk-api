@@ -2,6 +2,7 @@ package service
 
 import (
 	cryptorand "crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"errors"
@@ -504,6 +505,13 @@ func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *mod
 	tx.Count(&res.Total)
 	tx.Scopes(Paginate(page, size))
 	tx.Find(&res.UserTokens)
+	for i := range res.UserTokens {
+		session := &res.UserTokens[i]
+		fingerprint := sha256.Sum256([]byte(session.Token))
+		preview := hex.EncodeToString(fingerprint[:4])
+		session.TokenPreview = preview[:4] + "****" + preview[4:]
+		session.Token = ""
+	}
 	return res
 }
 

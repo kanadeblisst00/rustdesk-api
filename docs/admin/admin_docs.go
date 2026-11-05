@@ -5285,12 +5285,12 @@ const docTemplateadmin = `{
                 "summary": "登录凭证删除",
                 "parameters": [
                     {
-                        "description": "登录凭证信息",
+                        "description": "登录凭证记录 ID",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/model.UserToken"
+                            "$ref": "#/definitions/admin.UserTokenDeleteForm"
                         }
                     }
                 ],
@@ -5811,6 +5811,17 @@ const docTemplateadmin = `{
                     "items": {
                         "type": "integer"
                     }
+                }
+            }
+        },
+        "admin.UserTokenDeleteForm": {
+            "type": "object",
+            "required": [
+                "id"
+            ],
+            "properties": {
+                "id": {
+                    "type": "integer"
                 }
             }
         },
@@ -6513,7 +6524,27 @@ const docTemplateadmin = `{
                 }
             }
         },
-        "model.UserToken": {
+        "model.UserTokenList": {
+            "type": "object",
+            "properties": {
+                "list": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/model.UserTokenListItem"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "page_size": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "model.UserTokenListItem": {
             "type": "object",
             "properties": {
                 "created_at": {
@@ -6532,32 +6563,13 @@ const docTemplateadmin = `{
                     "type": "integer"
                 },
                 "token": {
+                    "description": "Masked session fingerprint for display.",
                     "type": "string"
                 },
                 "updated_at": {
                     "type": "string"
                 },
                 "user_id": {
-                    "type": "integer"
-                }
-            }
-        },
-        "model.UserTokenList": {
-            "type": "object",
-            "properties": {
-                "list": {
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/model.UserToken"
-                    }
-                },
-                "page": {
-                    "type": "integer"
-                },
-                "page_size": {
-                    "type": "integer"
-                },
-                "total": {
                     "type": "integer"
                 }
             }

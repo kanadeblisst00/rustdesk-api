@@ -239,6 +239,7 @@ func (ct *Login) OidcAuthQuery(c *gin.Context) {
 }
 
 func responseLoginSuccess(c *gin.Context, u *model.User, token string) {
+	c.Header("Cache-Control", "no-store")
 	lp := &adResp.LoginPayload{}
 	lp.FromUser(u)
 	lp.Token = token
