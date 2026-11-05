@@ -334,7 +334,7 @@ func (ct *User) GroupUsers(c *gin.Context) {
 
 // Register
 func (ct *User) Register(c *gin.Context) {
-	if !global.Config.App.Register {
+	if !global.Config.App.Register || global.Config.App.DisablePwdLogin {
 		response.Fail(c, 101, response.TranslateMsg(c, "RegisterClosed"))
 		return
 	}
@@ -346,6 +346,10 @@ func (ct *User) Register(c *gin.Context) {
 	errList := global.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
+		return
+	}
+	if f.Password != f.ConfirmPassword {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
 	regStatus := model.StatusCode(global.Config.App.RegisterStatus)

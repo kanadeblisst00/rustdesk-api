@@ -10,6 +10,7 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
+	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"github.com/sirupsen/logrus"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -177,6 +178,87 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		}
 		if user, _ := users.InfoByAccessToken(retained.Token); user.Id != first.Id {
 			t.Fatal("shared UUID caused revocation on another device")
+		}
+	})
+	t.Run("password rotation rolls back and rejects stale authentication", func(t *testing.T) {
+		device := createPeer(t, "rotation-device", "rotation-uuid", 0)
+		if err := users.UpdatePassword(first, "previous-password"); err != nil {
+			t.Fatal(err)
+		}
+		old := users.InfoByUsernamePassword(first.Username, "previous-password")
+		if old.Id != first.Id {
+			t.Fatal("old password did not authenticate")
+		}
+		session := login(t, old, device.Id, device.Uuid)
+		if err := db.Exec("CREATE TRIGGER reject_rotation BEFORE DELETE ON user_tokens BEGIN SELECT RAISE(ABORT, 'simulated revocation failure'); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Exec("DROP TRIGGER IF EXISTS reject_rotation").Error })
+		if err := users.UpdatePassword(first, "next-password"); err == nil {
+			t.Fatal("rotation reported success after revocation failed")
+		}
+		if first.Password != old.Password || users.InfoById(first.Id).Password != old.Password {
+			t.Fatal("failed rotation changed the password")
+		}
+		if user, _ := users.InfoByAccessToken(session.Token); user.Id != first.Id {
+			t.Fatal("failed rotation revoked the session")
+		}
+		owner(t, device.Id, first.Id, true)
+		if err := db.Exec("DROP TRIGGER reject_rotation").Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := users.UpdatePassword(first, "next-password"); err != nil {
+			t.Fatal(err)
+		}
+		owner(t, device.Id, 0, false)
+		if user, _ := users.InfoByAccessToken(session.Token); user.Id != 0 {
+			t.Fatal("successful rotation left the old session active")
+		}
+		if token := users.Login(old, &model.LoginLog{UserId: old.Id}); token != nil {
+			t.Fatal("stale authentication issued a fresh session after rotation")
+		}
+		if err := users.UpdatePassword(old, "stale-reset"); err == nil {
+			t.Fatal("a stale password reset overwrote the newer credential")
+		}
+		old.Nickname = "profile-update"
+		if err := users.Update(old); err != nil {
+			t.Fatal(err)
+		}
+		if got := users.InfoByUsernamePassword(first.Username, "next-password"); got.Id != first.Id || got.Nickname != old.Nickname {
+			t.Fatal("profile update restored stale credentials or failed to update profile")
+		}
+	})
+
+	t.Run("legacy password rehash compares the previous hash", func(t *testing.T) {
+		legacy := &model.User{Username: "legacy-password", Password: utils.Md5("legacy-secret" + "rustdesk-api")}
+		if err := db.Create(legacy).Error; err != nil {
+			t.Fatal(err)
+		}
+		newHash, err := utils.EncryptPassword("rotated-secret")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Simulate an upgrade that updates zero rows.
+		if err := db.Exec("CREATE TRIGGER rotate_legacy BEFORE UPDATE OF password ON users WHEN OLD.username = 'legacy-password' BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = db.Exec("DROP TRIGGER IF EXISTS rotate_legacy").Error })
+		if user := users.InfoByUsernamePassword(legacy.Username, "legacy-secret"); user.Id != legacy.Id || user.Password != legacy.Password {
+			t.Fatal("failed compare-and-update returned an unsaved hash")
+		}
+		if err := db.Exec("DROP TRIGGER rotate_legacy").Error; err != nil {
+			t.Fatal(err)
+		}
+		upgraded := users.InfoByUsernamePassword(legacy.Username, "legacy-secret")
+		if upgraded.Id != legacy.Id || upgraded.Password == legacy.Password ||
+			users.InfoById(legacy.Id).Password != upgraded.Password {
+			t.Fatal("normal rehash did not persist the returned hash")
+		}
+		if err := db.Model(legacy).Update("password", newHash).Error; err != nil {
+			t.Fatal(err)
+		}
+		if user := users.InfoByUsernamePassword(legacy.Username, "legacy-secret"); user.Id != 0 {
+			t.Fatal("retired legacy password still authenticates")
 		}
 	})
 }

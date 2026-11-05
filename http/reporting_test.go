@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
@@ -118,6 +119,51 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		}
 		if err := db.First(peer, peer.RowId).Error; err != nil || peer.UserId != 0 || peer.SessionBound {
 			t.Fatalf("logout retry did not release ownership: %+v, %v", peer, err)
+		}
+	})
+	t.Run("registration respects password login policy and confirmation", func(t *testing.T) {
+		previous := global.Config.App
+		t.Cleanup(func() { global.Config.App = previous })
+		global.Config.App.Register = true
+		global.Config.App.RegisterStatus = int(model.COMMON_STATUS_ENABLE)
+		global.Config.App.DisablePwdLogin = true
+
+		const route = "/api/admin/user/register"
+		const form = `{"username":"new-registrant","password":"new-password","confirm_password":"new-password"}`
+		type result struct {
+			Code int
+			Data struct {
+				Token    string
+				Register bool
+			}
+		}
+		decode := func(rec *httptest.ResponseRecorder) result {
+			t.Helper()
+			var res result
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+				t.Fatalf("registration returned HTTP %d and invalid JSON: %v", rec.Code, err)
+			}
+			return res
+		}
+		options := httptest.NewRecorder()
+		handler.ServeHTTP(options, httptest.NewRequest("GET", "/api/admin/login-options", nil))
+		if res := decode(options); res.Code != 0 || res.Data.Register {
+			t.Fatal("registration advertised during password login disablement")
+		}
+		if res := decode(post(route, form)); res.Code == 0 || res.Data.Token != "" {
+			t.Fatal("registration bypassed password login disablement")
+		}
+		global.Config.App.DisablePwdLogin = false
+		const mismatch = `{"username":"new-registrant","password":"new-password","confirm_password":"other-password"}`
+		if res := decode(post(route, mismatch)); res.Code == 0 || res.Data.Token != "" {
+			t.Fatal("registration accepted a mismatched password confirmation")
+		}
+		var count int64
+		if err := db.Model(&model.User{}).Where("username = ?", "new-registrant").Count(&count).Error; err != nil || count != 0 {
+			t.Fatalf("rejected registrations created an account: %d, %v", count, err)
+		}
+		if res := decode(post(route, form)); res.Code != 0 || res.Data.Token == "" {
+			t.Fatal("valid registration did not issue its normal login token")
 		}
 	})
 }

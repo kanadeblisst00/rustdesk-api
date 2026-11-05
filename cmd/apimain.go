@@ -55,50 +55,36 @@ var resetPwdCmd = &cobra.Command{
 	Example: "reset-admin-pwd 123456",
 	Short:   "Reset Admin Password",
 	Args:    cobra.ExactArgs(1),
-	Run: func(cmd *cobra.Command, args []string) {
-		pwd := args[0]
-		admin := service.AllService.UserService.InfoById(1)
-		if admin.Id == 0 {
-			global.Logger.Warn("user not found! ")
-			return
-		}
-		err := service.AllService.UserService.UpdatePassword(admin, pwd)
-		if err != nil {
-			global.Logger.Error("reset password fail! ", err)
-			return
-		}
-		global.Logger.Info("reset password success! ")
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return resetUserPassword(1, args[0])
 	},
 }
+
 var resetUserPwdCmd = &cobra.Command{
 	Use:     "reset-pwd [userId] [pwd]",
 	Example: "reset-pwd 2 123456",
 	Short:   "Reset User Password",
 	Args:    cobra.ExactArgs(2),
-	Run: func(cmd *cobra.Command, args []string) {
-		userId := args[0]
-		pwd := args[1]
-		uid, err := strconv.Atoi(userId)
-		if err != nil {
-			global.Logger.Warn("userId must be int!")
-			return
+	RunE: func(cmd *cobra.Command, args []string) error {
+		uid, err := strconv.ParseUint(args[0], 10, strconv.IntSize)
+		if err != nil || uid == 0 {
+			return errors.New("user ID must be a positive integer")
 		}
-		if uid <= 0 {
-			global.Logger.Warn("userId must be greater than 0! ")
-			return
-		}
-		u := service.AllService.UserService.InfoById(uint(uid))
-		if u.Id == 0 {
-			global.Logger.Warn("user not found! ")
-			return
-		}
-		err = service.AllService.UserService.UpdatePassword(u, pwd)
-		if err != nil {
-			global.Logger.Warn("reset password fail! ", err)
-			return
-		}
-		global.Logger.Info("reset password success!")
+		return resetUserPassword(uint(uid), args[1])
 	},
+}
+
+func resetUserPassword(userID uint, password string) error {
+	users := service.AllService.UserService
+	user := users.InfoById(userID)
+	if user.Id == 0 {
+		return errors.New("user not found")
+	}
+	if err := users.UpdatePassword(user, password); err != nil {
+		return fmt.Errorf("reset password: %w", err)
+	}
+	global.Logger.Info("reset password success")
+	return nil
 }
 
 func init() {
@@ -107,7 +93,9 @@ func init() {
 }
 func main() {
 	if err := rootCmd.Execute(); err != nil {
-		global.Logger.Error(err)
+		if global.Logger != nil {
+			global.Logger.Error(err)
+		}
 		os.Exit(1)
 	}
 }

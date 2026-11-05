@@ -86,6 +86,13 @@ func revokeDeviceSessions(scope func(*gorm.DB) *gorm.DB) error {
 		Select("id", "device_id", "device_uuid").Find(&tokens).Error; err != nil {
 		return err
 	}
+	// Later device locks may be acquired after other sessions commit.
+	return DB.Transaction(func(tx *gorm.DB) error {
+		return revokeSelectedSessions(tx, tokens)
+	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+}
+
+func revokeSelectedSessions(tx *gorm.DB, tokens []model.UserToken) error {
 	if len(tokens) == 0 {
 		return nil
 	}
@@ -107,27 +114,23 @@ func revokeDeviceSessions(scope func(*gorm.DB) *gorm.DB) error {
 		return identities[i].id < identities[j].id
 	})
 
-	// A later device can acquire its lock after another transaction commits.
-	// Each device's reconciliation must see those committed sessions.
-	return DB.Transaction(func(tx *gorm.DB) error {
-		peers := make([]*model.Peer, 0, len(identities))
-		for _, device := range identities {
-			peer, err := device.lockPeer(tx)
-			if err != nil {
-				return err
-			}
-			peers = append(peers, peer)
-		}
-		if err := deleteSessionIDs(tx, ids); err != nil {
+	peers := make([]*model.Peer, 0, len(identities))
+	for _, device := range identities {
+		peer, err := device.lockPeer(tx)
+		if err != nil {
 			return err
 		}
-		for _, peer := range peers {
-			if err := reconcileDeviceOwner(tx, peer); err != nil {
-				return err
-			}
+		peers = append(peers, peer)
+	}
+	if err := deleteSessionIDs(tx, ids); err != nil {
+		return err
+	}
+	for _, peer := range peers {
+		if err := reconcileDeviceOwner(tx, peer); err != nil {
+			return err
 		}
-		return nil
-	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	}
+	return nil
 }
 
 func deleteSessionIDs(tx *gorm.DB, ids []uint) error {

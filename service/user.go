@@ -2,6 +2,7 @@ package service
 
 import (
 	cryptorand "crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"math/rand"
@@ -66,8 +67,18 @@ func (us *UserService) InfoByUsernamePassword(username, password string) *model.
 		return &model.User{}
 	}
 	if newHash != "" {
-		DB.Model(u).Update("password", newHash)
-		u.Password = newHash
+		// A concurrent reset must not be overwritten by a legacy hash upgrade.
+		result := DB.Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).
+			Update("password", newHash)
+		if result.Error == nil && result.RowsAffected == 1 {
+			u.Password = newHash
+		} else if result.Error == nil {
+			current := us.InfoById(u.Id)
+			if valid, _, err := utils.VerifyPassword(current.Password, password); current.Id == 0 || err != nil || !valid {
+				return &model.User{}
+			}
+			return current
+		}
 	}
 	return u
 }
@@ -99,6 +110,22 @@ func (us *UserService) GenerateToken(u *model.User) string {
 	return hex.EncodeToString(token[:])
 }
 
+var errCredentialsChanged = errors.New("account credentials changed")
+
+// lockSessionUser serializes password changes with session issuance, including
+// on SQLite where SELECT FOR UPDATE is unavailable.
+func lockSessionUser(tx *gorm.DB, id uint) (*model.User, error) {
+	if err := tx.Model(&model.User{}).Where("id = ?", id).
+		UpdateColumn("id", gorm.Expr("id")).Error; err != nil {
+		return nil, err
+	}
+	var current model.User
+	if err := tx.First(&current, "id = ?", id).Error; err != nil {
+		return nil, err
+	}
+	return &current, nil
+}
+
 // Login 登录
 func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserToken {
 	token := us.GenerateToken(u)
@@ -114,6 +141,13 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		ExpiredAt:  us.UserTokenExpireTimestamp(),
 	}
 	if err := DB.Transaction(func(tx *gorm.DB) error {
+		current, err := lockSessionUser(tx, u.Id)
+		if err != nil {
+			return err
+		}
+		if current.Password != u.Password || current.Username != u.Username || !us.CheckUserEnable(current) {
+			return errCredentialsChanged
+		}
 		peer, err := (deviceIdentity{ut.DeviceId, ut.DeviceUuid}).lockPeer(tx)
 		if err != nil {
 			return err
@@ -126,8 +160,10 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 			return err
 		}
 		return reconcileDeviceOwner(tx, peer)
-	}); err != nil {
-		Logger.WithError(err).Error("Failed to persist user session")
+	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted}); err != nil {
+		if !errors.Is(err, errCredentialsChanged) {
+			Logger.WithError(err).Error("Failed to persist user session")
+		}
 		return nil
 	}
 	return ut
@@ -266,28 +302,36 @@ func (us *UserService) Update(u *model.User) error {
 			return errors.New("The last admin user cannot be disabled or demoted")
 		}
 	}
-	return DB.Model(u).Updates(u).Error
+	// Profile sync and administrative edits must not rewrite a stale password hash.
+	return DB.Model(u).Omit("Password").Updates(u).Error
 }
 
-// FlushToken revokes the user's active and expired tokens.
-func (us *UserService) FlushToken(u *model.User) error {
-	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("user_id = ?", u.Id)
-	})
-}
-
-// UpdatePassword 更新密码
+// UpdatePassword rotates the password and revokes its existing sessions atomically.
 func (us *UserService) UpdatePassword(u *model.User, password string) error {
-	var err error
-	u.Password, err = utils.EncryptPassword(password)
+	hash, err := utils.EncryptPassword(password)
 	if err != nil {
 		return err
 	}
-	err = DB.Model(u).Update("password", u.Password).Error
-	if err != nil {
-		return err
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		current, err := lockSessionUser(tx, u.Id)
+		if err != nil {
+			return err
+		}
+		if current.Password != u.Password {
+			return errCredentialsChanged
+		}
+		if err := tx.Model(current).Update("password", hash).Error; err != nil {
+			return err
+		}
+		var tokens []model.UserToken
+		if err := tx.Select("id", "device_id", "device_uuid").Where("user_id = ?", u.Id).Find(&tokens).Error; err != nil {
+			return err
+		}
+		return revokeSelectedSessions(tx, tokens)
+	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	if err == nil {
+		u.Password = hash
 	}
-	err = us.FlushToken(u)
 	return err
 }
 
