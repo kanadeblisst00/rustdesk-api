@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -21,9 +22,10 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/spf13/cobra"
+	"gorm.io/gorm"
 )
 
-const DatabaseVersion = 265
+const DatabaseVersion = 266
 
 // @title 管理系统API
 // @version 1.0
@@ -39,8 +41,8 @@ const DatabaseVersion = 265
 var rootCmd = &cobra.Command{
 	Use:   "apimain",
 	Short: "RUSTDESK API SERVER",
-	PersistentPreRun: func(cmd *cobra.Command, args []string) {
-		InitGlobal()
+	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		return InitGlobal()
 	},
 	Run: func(cmd *cobra.Command, args []string) {
 		global.Logger.Info("API SERVER START")
@@ -110,7 +112,7 @@ func main() {
 	}
 }
 
-func InitGlobal() {
+func InitGlobal() error {
 	//配置解析
 	global.Viper = config.Init(&global.Config, global.ConfigPath)
 
@@ -210,10 +212,10 @@ func InitGlobal() {
 		BanDuration:      30 * time.Minute,
 	})
 	global.LoginLimiter.RegisterProvider(utils.B64StringCaptchaProvider{})
-	DatabaseAutoUpdate()
+	return DatabaseAutoUpdate()
 }
 
-func DatabaseAutoUpdate() {
+func DatabaseAutoUpdate() error {
 	version := DatabaseVersion
 
 	db := global.DB
@@ -238,8 +240,7 @@ func DatabaseAutoUpdate() {
 			// 获取底层的 *sql.DB 对象，并确保在程序退出时关闭连接
 			sqlDBWithoutDB, err := dbWithoutDB.DB()
 			if err != nil {
-				global.Logger.Errorf("获取底层 *sql.DB 对象失败: %v", err)
-				return
+				return fmt.Errorf("获取底层 *sql.DB 对象失败: %w", err)
 			}
 			defer func() {
 				if err := sqlDBWithoutDB.Close(); err != nil {
@@ -249,44 +250,24 @@ func DatabaseAutoUpdate() {
 
 			err = dbWithoutDB.Exec("CREATE DATABASE IF NOT EXISTS " + dbName + " DEFAULT CHARSET utf8mb4").Error
 			if err != nil {
-				global.Logger.Error(err)
-				return
+				return fmt.Errorf("创建数据库失败: %w", err)
 			}
 		}
 	}
 
-	if !db.Migrator().HasTable(&model.Version{}) {
-		Migrate(uint(version))
-	} else {
-		//查找最后一个version
-		var v model.Version
-		db.Last(&v)
-		if v.Version < uint(version) {
-			Migrate(uint(version))
-		}
-
-		// 245迁移
-		if v.Version < 245 {
-			//oauths 表的 oauth_type 字段设置为 op同样的值
-			db.Exec("update oauths set oauth_type = op")
-			db.Exec("update oauths set issuer = 'https://accounts.google.com' where op = 'google'")
-			db.Exec("update user_thirds set oauth_type = third_type, op = third_type")
-			//通过email迁移旧的google授权
-			uts := make([]model.UserThird, 0)
-			db.Where("oauth_type = ?", "google").Find(&uts)
-			for _, ut := range uts {
-				if ut.UserId > 0 {
-					db.Model(&model.User{}).Where("id = ?", ut.UserId).Update("email", ut.OpenId)
-				}
-			}
-		}
-		if v.Version < 246 {
-			db.Exec("update oauths set issuer = 'https://accounts.google.com' where op = 'google' and issuer is null")
+	var previous model.Version
+	if db.Migrator().HasTable(&model.Version{}) {
+		if err := db.Last(&previous).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return fmt.Errorf("读取数据库版本失败: %w", err)
 		}
 	}
-
+	if previous.Version >= uint(version) {
+		return nil
+	}
+	return Migrate(uint(version), previous)
 }
-func Migrate(version uint) {
+
+func Migrate(version uint, previous model.Version) error {
 	global.Logger.Info("Migrating....", version)
 	err := global.DB.AutoMigrate(
 		&model.Version{},
@@ -302,56 +283,85 @@ func Migrate(version uint) {
 		&model.ShareRecord{},
 		&model.AuditConn{},
 		&model.AuditFile{},
+		&model.AuditReceipt{},
 		&model.AddressBookCollection{},
 		&model.AddressBookCollectionRule{},
 		&model.ServerCmd{},
 		&model.DeviceGroup{},
 	)
 	if err != nil {
-		global.Logger.Error("migrate err :=>", err)
-	}
-	global.DB.Create(&model.Version{Version: version})
-	//如果是初次则创建一个默认用户
-	var vc int64
-	global.DB.Model(&model.Version{}).Count(&vc)
-	if vc == 1 {
-		localizer := global.Localizer("")
-		defaultGroup, _ := localizer.LocalizeMessage(&i18n.Message{
-			ID: "DefaultGroup",
-		})
-		group := &model.Group{
-			Name: defaultGroup,
-			Type: model.GroupTypeDefault,
-		}
-		service.AllService.GroupService.Create(group)
-
-		shareGroup, _ := localizer.LocalizeMessage(&i18n.Message{
-			ID: "ShareGroup",
-		})
-		groupShare := &model.Group{
-			Name: shareGroup,
-			Type: model.GroupTypeShare,
-		}
-		service.AllService.GroupService.Create(groupShare)
-		//是true
-		is_admin := true
-		admin := &model.User{
-			Username: "admin",
-			Nickname: "Admin",
-			Status:   model.COMMON_STATUS_ENABLE,
-			IsAdmin:  &is_admin,
-			GroupId:  1,
-		}
-
-		// 生成随机密码
-		pwd := utils.RandomString(8)
-		global.Logger.Info("Admin Password Is: ", pwd)
-		var err error
-		admin.Password, err = utils.EncryptPassword(pwd)
-		if err != nil {
-			global.Logger.Fatalf("failed to generate admin password: %v", err)
-		}
-		global.DB.Create(admin)
+		return fmt.Errorf("迁移数据库结构失败: %w", err)
 	}
 
+	var initialPassword string
+	err = global.DB.Transaction(func(tx *gorm.DB) error {
+		if previous.Id != 0 && previous.Version < 245 {
+			for _, query := range []string{
+				"update oauths set oauth_type = op",
+				"update oauths set issuer = 'https://accounts.google.com' where op = 'google'",
+				"update user_thirds set oauth_type = third_type, op = third_type",
+			} {
+				if err := tx.Exec(query).Error; err != nil {
+					return err
+				}
+			}
+			var googleBindings []model.UserThird
+			if err := tx.Where("oauth_type = ?", "google").Find(&googleBindings).Error; err != nil {
+				return err
+			}
+			for _, binding := range googleBindings {
+				if binding.UserId > 0 {
+					if err := tx.Model(&model.User{}).Where("id = ?", binding.UserId).Update("email", binding.OpenId).Error; err != nil {
+						return err
+					}
+				}
+			}
+		}
+		if previous.Id != 0 && previous.Version < 246 {
+			if err := tx.Exec("update oauths set issuer = 'https://accounts.google.com' where op = 'google' and issuer is null").Error; err != nil {
+				return err
+			}
+		}
+
+		var versionCount int64
+		if err := tx.Model(&model.Version{}).Count(&versionCount).Error; err != nil {
+			return err
+		}
+		if versionCount == 0 {
+			localizer := global.Localizer("")
+			defaultName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "DefaultGroup"})
+			shareName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "ShareGroup"})
+			defaultGroup := &model.Group{Name: defaultName, Type: model.GroupTypeDefault}
+			if err := tx.Create(defaultGroup).Error; err != nil {
+				return err
+			}
+			if err := tx.Create(&model.Group{Name: shareName, Type: model.GroupTypeShare}).Error; err != nil {
+				return err
+			}
+
+			initialPassword = utils.RandomString(8)
+			if initialPassword == "" {
+				return errors.New("生成初始管理员密码失败")
+			}
+			passwordHash, err := utils.EncryptPassword(initialPassword)
+			if err != nil {
+				return err
+			}
+			isAdmin := true
+			if err := tx.Create(&model.User{
+				Username: "admin", Nickname: "Admin", Status: model.COMMON_STATUS_ENABLE,
+				IsAdmin: &isAdmin, GroupId: defaultGroup.Id, Password: passwordHash,
+			}).Error; err != nil {
+				return err
+			}
+		}
+		return tx.Create(&model.Version{Version: version}).Error
+	})
+	if err != nil {
+		return fmt.Errorf("保存数据库版本和初始数据失败: %w", err)
+	}
+	if initialPassword != "" {
+		global.Logger.Info("Admin Password Is: ", initialPassword)
+	}
+	return nil
 }

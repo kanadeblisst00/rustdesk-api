@@ -1,13 +1,16 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"net/http"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"net/http"
 )
 
 type Peer struct {
@@ -30,27 +33,31 @@ func (p *Peer) SysInfo(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	fpe := f.ToPeer()
-	pe := service.AllService.PeerService.FindById(f.Id)
-	if pe.RowId == 0 {
-		pe = f.ToPeer()
-		pe.UserId = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(pe.Uuid, pe.Id)
-		err = service.AllService.PeerService.Create(pe)
-		if err != nil {
-			response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-			return
-		}
+	if strings.TrimSpace(f.Id) == "" || strings.TrimSpace(f.Uuid) == "" {
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+
+	peers := service.AllService.PeerService
+	report := f.ToPeer()
+	current := peers.FindById(report.Id)
+	var ownerID uint
+	if current.UserId == 0 {
+		ownerID = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(report.Uuid, report.Id)
+	}
+	if current.RowId == 0 {
+		report.UserId = ownerID
+		err = peers.Create(report)
 	} else {
-		if pe.UserId == 0 {
-			pe.UserId = service.AllService.UserService.FindLatestUserIdFromLoginLogByUuid(pe.Uuid, pe.Id)
-		}
-		fpe.RowId = pe.RowId
-		fpe.UserId = pe.UserId
-		err = service.AllService.PeerService.Update(fpe)
-		if err != nil {
-			response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-			return
-		}
+		err = peers.UpdateReportedPeer(current, report, ownerID)
+	}
+	if errors.Is(err, service.ErrPeerIdentityMismatch) {
+		c.JSON(http.StatusConflict, response.ErrorResponse{Error: err.Error()})
+		return
+	}
+	if err != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
+		return
 	}
 	//SYSINFO_UPDATED 上传成功
 	//ID_NOT_FOUND 下次心跳会上传

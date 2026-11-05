@@ -202,6 +202,8 @@ The table below does not list all configurations. Please refer to the configurat
 | RUSTDESK_API_JWT_KEY                                   | Custom JWT KEY, if empty JWT is not enabled.<br/>If `MUST_LOGIN` from `lejianwen/rustdesk-server` is not used, it is recommended to leave it empty. |                               |
 | RUSTDESK_API_JWT_EXPIRE_DURATION                       | JWT expire duration                                                                                                                                 | `168h`                        |
 
+Audit requests may supply a unique `nonce` per event. Replaying the same request for the same device and audit endpoint writes once while the receipt is retained. Receipts are kept for 24 hours and expired receipts are pruned hourly. Older clients may omit `nonce`.
+
 ### Installation Steps
 
 #### Running via Docker

@@ -1,11 +1,59 @@
 package service
 
 import (
+	"errors"
+
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
 
 type PeerService struct {
+}
+
+var ErrPeerIdentityMismatch = errors.New("device ID and UUID do not match")
+
+// UpdateReportedPeer updates metadata for the registered UUID. A legacy
+// record with no UUID can be initialized by its first valid report.
+func (ps *PeerService) UpdateReportedPeer(current, reported *model.Peer, ownerID uint) error {
+	if current.Id != reported.Id || (current.Uuid != "" && current.Uuid != reported.Uuid) {
+		return ErrPeerIdentityMismatch
+	}
+	fields := map[string]any{"uuid": reported.Uuid}
+	for field, value := range map[string]string{
+		"cpu": reported.Cpu, "hostname": reported.Hostname, "memory": reported.Memory,
+		"os": reported.Os, "username": reported.Username, "version": reported.Version,
+	} {
+		if value != "" {
+			fields[field] = value
+		}
+	}
+	if ownerID != 0 {
+		fields["user_id"] = gorm.Expr("CASE WHEN user_id = 0 THEN ? ELSE user_id END", ownerID)
+	}
+
+	update := DB.Model(&model.Peer{}).
+		Where("row_id = ? AND id = ? AND (uuid = '' OR uuid = ?)", current.RowId, reported.Id, reported.Uuid).
+		Updates(fields)
+	if update.Error != nil {
+		return update.Error
+	}
+	if update.RowsAffected == 0 {
+		// Some drivers report no affected rows when all values already match.
+		var stored model.Peer
+		if err := DB.Select("id", "uuid").First(&stored, "row_id = ?", current.RowId).Error; err != nil {
+			return err
+		}
+		if stored.Id != reported.Id || stored.Uuid != reported.Uuid {
+			return ErrPeerIdentityMismatch
+		}
+	}
+	return nil
+}
+
+func (ps *PeerService) TouchReportedPeer(peer *model.Peer, ip string, now int64) error {
+	return DB.Model(&model.Peer{}).
+		Where("row_id = ? AND id = ? AND uuid = ? AND last_online_time <= ?", peer.RowId, peer.Id, peer.Uuid, now-30).
+		Updates(map[string]any{"last_online_time": now, "last_online_ip": ip}).Error
 }
 
 // FindById 根据id查找

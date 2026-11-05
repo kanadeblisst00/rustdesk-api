@@ -1,5 +1,7 @@
 package model
 
+import "time"
+
 const (
 	AuditActionNew   = "new"
 	AuditActionClose = "close"
@@ -43,4 +45,12 @@ type AuditFile struct {
 type AuditFileList struct {
 	AuditFiles []*AuditFile `json:"list"`
 	Pagination
+}
+
+// AuditReceipt records a successfully applied client report for retry deduplication.
+type AuditReceipt struct {
+	Digest      string    `gorm:"size:64;primaryKey"`
+	ClaimID     string    `gorm:"size:36;not null"`
+	PayloadHash string    `gorm:"size:64;not null"`
+	CreatedAt   time.Time `gorm:"not null;index"`
 }

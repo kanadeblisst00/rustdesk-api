@@ -1,17 +1,43 @@
 package http
 
 import (
+	"context"
+	"net/http"
+	"strings"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
 	"github.com/lejianwen/rustdesk-api/v2/http/router"
+	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/sirupsen/logrus"
-	"net/http"
-	"strings"
 )
 
 func ApiInit() {
-	Run(newRouter(), global.Config.Gin.ApiAddr)
+	handler := newRouter()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go pruneAuditReceipts(ctx)
+	Run(handler, global.Config.Gin.ApiAddr)
+}
+
+func pruneAuditReceipts(ctx context.Context) {
+	ticker := time.NewTicker(time.Hour)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-ticker.C:
+			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err := service.AllService.AuditService.PruneAuditReceipts(runCtx, now.Add(-24*time.Hour))
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				global.Logger.WithError(err).Warn("Failed to prune audit receipts")
+			}
+		}
+	}
 }
 
 func newRouter() *gin.Engine {

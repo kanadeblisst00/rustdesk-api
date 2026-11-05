@@ -2,9 +2,9 @@ package api
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
@@ -30,7 +30,8 @@ type Audit struct {
 // @Router /audit/conn [post]
 func (a *Audit) AuditConn(c *gin.Context) {
 	af := &request.AuditConnForm{}
-	if !bindAudit(c, af) {
+	body, ok := bindAudit(c, af)
+	if !ok {
 		return
 	}
 	if strings.TrimSpace(af.Id) == "" || af.ConnId <= 0 {
@@ -38,23 +39,12 @@ func (a *Audit) AuditConn(c *gin.Context) {
 		return
 	}
 
-	audit := service.AllService.AuditService
-	ac := af.ToAuditConn()
-	var err error
 	switch af.Action {
-	case model.AuditActionNew:
-		err = audit.CreateAuditConn(ac)
-	case model.AuditActionClose:
-		err = audit.UpdateReportedConn(ac, &model.AuditConn{CloseTime: time.Now().Unix()})
-	case "":
-		err = audit.UpdateReportedConn(ac, &model.AuditConn{
-			FromPeer: ac.FromPeer, FromName: ac.FromName, SessionId: ac.SessionId, Type: ac.Type,
-		})
+	case model.AuditActionNew, model.AuditActionClose, "":
+		respondAudit(c, service.AllService.AuditService.RecordAuditConn(af.ToAuditConn(), af.Nonce, body))
 	default:
 		response.Error(c, response.TranslateMsg(c, "ParamsError"))
-		return
 	}
-	respondAudit(c, err)
 }
 
 // AuditFile
@@ -69,7 +59,8 @@ func (a *Audit) AuditConn(c *gin.Context) {
 // @Router /audit/file [post]
 func (a *Audit) AuditFile(c *gin.Context) {
 	aff := &request.AuditFileForm{}
-	if !bindAudit(c, aff) {
+	body, ok := bindAudit(c, aff)
+	if !ok {
 		return
 	}
 	af, err := aff.ToAuditFile()
@@ -77,23 +68,31 @@ func (a *Audit) AuditFile(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	respondAudit(c, service.AllService.AuditService.CreateAuditFile(af))
+	respondAudit(c, service.AllService.AuditService.RecordAuditFile(af, aff.Nonce, body))
 }
 
-func bindAudit(c *gin.Context, form any) bool {
-	if err := c.ShouldBindBodyWith(form, binding.JSON); err != nil {
+func bindAudit(c *gin.Context, form any) ([]byte, bool) {
+	body, err := io.ReadAll(c.Request.Body)
+	if err == nil {
+		err = binding.JSON.BindBody(body, form)
+	}
+	if err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
 			c.JSON(http.StatusRequestEntityTooLarge, response.ErrorResponse{Error: "Audit payload too large"})
-			return false
+			return nil, false
 		}
 		response.Error(c, response.TranslateMsg(c, "ParamsError"))
-		return false
+		return nil, false
 	}
-	return true
+	return body, true
 }
 
 func respondAudit(c *gin.Context, err error) {
+	if errors.Is(err, service.ErrAuditNonceConflict) {
+		c.JSON(http.StatusConflict, response.ErrorResponse{Error: service.ErrAuditNonceConflict.Error()})
+		return
+	}
 	if err != nil {
 		global.Logger.WithError(err).Error("Failed to persist RustDesk audit")
 		c.JSON(http.StatusInternalServerError, response.ErrorResponse{Error: response.TranslateMsg(c, "SystemError")})

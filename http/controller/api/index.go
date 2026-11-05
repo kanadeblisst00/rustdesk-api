@@ -2,9 +2,9 @@ package api
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/global"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
-	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"net/http"
 	"time"
@@ -45,19 +45,19 @@ func (i *Index) Heartbeat(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
-	if info.Uuid == "" {
+	if info.Id == "" || info.Uuid == "" {
 		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
-	peer := service.AllService.PeerService.FindById(info.Id)
-	if peer == nil || peer.RowId == 0 {
-		c.JSON(http.StatusOK, gin.H{})
-		return
-	}
-	//如果在40s以内则不更新
-	if time.Now().Unix()-peer.LastOnlineTime >= 30 {
-		upp := &model.Peer{RowId: peer.RowId, LastOnlineTime: time.Now().Unix(), LastOnlineIp: c.ClientIP()}
-		service.AllService.PeerService.Update(upp)
+	peers := service.AllService.PeerService
+	peer := peers.FindById(info.Id)
+	if peer.RowId != 0 && peer.Id == info.Id && peer.Uuid == info.Uuid {
+		now := time.Now().Unix()
+		if now-peer.LastOnlineTime >= 30 {
+			if err := peers.TouchReportedPeer(peer, c.ClientIP(), now); err != nil {
+				global.Logger.WithError(err).Warn("Failed to update device heartbeat")
+			}
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{})
 }

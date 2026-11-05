@@ -50,7 +50,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
 	if err := db.AutoMigrate(&model.User{}, &model.UserToken{}, &model.LoginLog{}, &model.ServerCmd{},
-		&model.Oauth{}, &model.UserThird{}, &model.Group{}, &model.Peer{}, &model.AuditConn{}, &model.AuditFile{}); err != nil {
+		&model.Oauth{}, &model.UserThird{}, &model.Group{}, &model.Peer{}, &model.AuditConn{}, &model.AuditFile{}, &model.AuditReceipt{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -225,5 +225,8 @@ func TestAuthenticationRoutes(t *testing.T) {
 	})
 	t.Run("additional security boundaries", func(t *testing.T) {
 		testSecurityReview(t, db, handler, admin, user)
+	})
+	t.Run("reporting retries and device identity", func(t *testing.T) {
+		testReportingRoutes(t, db, handler)
 	})
 }
