@@ -52,14 +52,14 @@ func (i *WebClient) ServerConfig(c *gin.Context) {
 // @Failure 500 {object} response.Response
 // @Router /shared-peer [post]
 func (i *WebClient) SharedPeer(c *gin.Context) {
-	j := &gin.H{}
-	c.ShouldBindJSON(j)
-	t := (*j)["share_token"].(string)
-	if t == "" {
-		response.Fail(c, 101, "share_token is required")
+	var form struct {
+		ShareToken string `json:"share_token" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&form); err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	sr := service.AllService.AddressBookService.SharedPeer(t)
+	sr := service.AllService.AddressBookService.SharedPeer(form.ShareToken)
 	if sr == nil || sr.Id == 0 {
 		response.Fail(c, 101, "share not found")
 		return

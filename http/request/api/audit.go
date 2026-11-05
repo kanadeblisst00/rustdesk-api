@@ -2,20 +2,18 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/model"
-	"strconv"
 )
 
 type AuditConnForm struct {
-	Action    string   `json:"action"`
-	ConnId    int64    `json:"conn_id"`
-	Id        string   `json:"id"`
-	Peer      []string `json:"peer"`
-	Ip        string   `json:"ip"`
-	SessionId float64  `json:"session_id"`
-	Type      int      `json:"type"`
-	Uuid      string   `json:"uuid"`
+	Action    string      `json:"action"`
+	ConnId    int64       `json:"conn_id"`
+	Id        string      `json:"id"`
+	Peer      []string    `json:"peer"`
+	Ip        string      `json:"ip"`
+	SessionId json.Number `json:"session_id"`
+	Type      int         `json:"type"`
+	Uuid      string      `json:"uuid"`
 }
 
 func (a *AuditConnForm) ToAuditConn() *model.AuditConn {
@@ -27,7 +25,10 @@ func (a *AuditConnForm) ToAuditConn() *model.AuditConn {
 			fn = a.Peer[1]
 		}
 	}
-	ssid := strconv.FormatFloat(a.SessionId, 'f', -1, 64)
+	ssid := a.SessionId.String()
+	if ssid == "" {
+		ssid = "0"
+	}
 	return &model.AuditConn{
 		Action:    a.Action,
 		ConnId:    a.ConnId,
@@ -56,11 +57,12 @@ type AuditFileInfo struct {
 	Num  int    `json:"num"`
 }
 
-func (a *AuditFileForm) ToAuditFile() *model.AuditFile {
+func (a *AuditFileForm) ToAuditFile() (*model.AuditFile, error) {
 	fi := &AuditFileInfo{}
-	err := json.Unmarshal([]byte(a.Info), fi)
-	if err != nil {
-		global.Logger.Warn("ToAuditFile", err)
+	if a.Info != "" {
+		if err := json.Unmarshal([]byte(a.Info), fi); err != nil {
+			return nil, err
+		}
 	}
 
 	return &model.AuditFile{
@@ -74,5 +76,5 @@ func (a *AuditFileForm) ToAuditFile() *model.AuditFile {
 		FromName: fi.Name,
 		Ip:       fi.Ip,
 		Num:      fi.Num,
-	}
+	}, nil
 }

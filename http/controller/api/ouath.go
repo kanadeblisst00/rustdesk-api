@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -27,8 +28,9 @@ type Oauth struct {
 // @Failure 500 {object} response.ErrorResponse
 // @Router /oidc/auth [post]
 func (o *Oauth) OidcAuth(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	f := &api.OidcAuthRequest{}
-	err := c.ShouldBindJSON(&f)
+	err := c.ShouldBindJSON(f)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
@@ -60,7 +62,8 @@ func (o *Oauth) OidcAuth(c *gin.Context) {
 	})
 }
 
-func (o *Oauth) OidcAuthQueryPre(c *gin.Context) (*model.User, *model.UserToken) {
+func (o *Oauth) OidcAuthQueryPre(c *gin.Context, webAdmin bool) (*model.User, *model.UserToken) {
+	c.Header("Cache-Control", "no-store")
 	var u *model.User
 	var ut *model.UserToken
 	q := &api.OidcAuthQuery{}
@@ -72,9 +75,18 @@ func (o *Oauth) OidcAuthQueryPre(c *gin.Context) (*model.User, *model.UserToken)
 	}
 
 	// 获取 OAuth 缓存
-	v := service.AllService.OauthService.GetOauthCache(q.Code)
+	oauthService := service.AllService.OauthService
+	v, unlock := oauthService.LockOauthCache(q.Code)
 	if v == nil {
 		response.Error(c, response.TranslateMsg(c, "OauthExpired"))
+		return nil, nil
+	}
+
+	defer unlock()
+	if v.Action != service.OauthActionTypeLogin || v.WebAdmin != webAdmin ||
+		(v.Op == model.OauthTypeWebauth && !global.Config.App.WebSso) ||
+		(!webAdmin && ((v.Id != "" && v.Id != q.Id) || (v.Uuid != "" && v.Uuid != q.Uuid))) {
+		response.Error(c, response.TranslateMsg(c, "NoAccess"))
 		return nil, nil
 	}
 
@@ -87,13 +99,14 @@ func (o *Oauth) OidcAuthQueryPre(c *gin.Context) (*model.User, *model.UserToken)
 
 	// 获取用户信息
 	u = service.AllService.UserService.InfoById(v.UserId)
-	if u == nil {
-		response.Error(c, response.TranslateMsg(c, "UserNotFound"))
+	if u.Id == 0 || !service.AllService.UserService.CheckUserEnable(u) {
+		oauthService.DeleteOauthCache(q.Code)
+		response.Error(c, response.TranslateMsg(c, "NoAccess"))
 		return nil, nil
 	}
 
-	// 删除 OAuth 缓存
-	service.AllService.OauthService.DeleteOauthCache(q.Code)
+	// Consume the code before issuing a session.
+	oauthService.DeleteOauthCache(q.Code)
 
 	// 创建登录日志并生成用户令牌
 	ut = service.AllService.UserService.Login(u, &model.LoginLog{
@@ -107,7 +120,7 @@ func (o *Oauth) OidcAuthQueryPre(c *gin.Context) (*model.User, *model.UserToken)
 	})
 
 	if ut == nil {
-		response.Error(c, response.TranslateMsg(c, "LoginFailed"))
+		response.Error(c, response.TranslateMsg(c, "SystemError"))
 		return nil, nil
 	}
 
@@ -125,7 +138,7 @@ func (o *Oauth) OidcAuthQueryPre(c *gin.Context) (*model.User, *model.UserToken)
 // @Failure 500 {object} response.ErrorResponse
 // @Router /oidc/auth-query [get]
 func (o *Oauth) OidcAuthQuery(c *gin.Context) {
-	u, ut := o.OidcAuthQueryPre(c)
+	u, ut := o.OidcAuthQueryPre(c, false)
 	if u == nil || ut == nil {
 		return
 	}
@@ -156,116 +169,81 @@ func (o *Oauth) OauthCallback(c *gin.Context) {
 	}
 	cacheKey := state
 	oauthService := service.AllService.OauthService
-	//从缓存中获取
-	oauthCache := oauthService.GetOauthCache(cacheKey)
+	// Read a snapshot before calling the provider. Recheck the live code before
+	// applying the identity, since the exchange can outlast its lifetime.
+	snapshot := oauthService.GetOauthCache(cacheKey)
+	if snapshot == nil || snapshot.Op == model.OauthTypeWebauth || snapshot.OpenId != "" ||
+		(snapshot.Action == service.OauthActionTypeLogin && snapshot.UserId != 0) {
+		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthExpired"})
+		return
+	}
+
+	err, oauthUser := oauthService.Callback(c.Query("code"), snapshot.Verifier, snapshot.Op, snapshot.Nonce)
+	if err != nil || oauthUser == nil || oauthUser.OpenId == "" {
+		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthFailed"})
+		return
+	}
+
+	oauthCache, unlock := oauthService.LockOauthCache(cacheKey)
 	if oauthCache == nil {
-		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-			"message": "OauthExpired",
-		})
+		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthExpired"})
 		return
 	}
-	nonce := oauthCache.Nonce
+	defer unlock()
+	if oauthCache.OpenId != "" || (oauthCache.Action == service.OauthActionTypeLogin && oauthCache.UserId != 0) {
+		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthHasBeenSuccess"})
+		return
+	}
+
+	users := service.AllService.UserService
 	op := oauthCache.Op
-	action := oauthCache.Action
-	verifier := oauthCache.Verifier
-	var user *model.User
-	// 获取用户信息
-	code := c.Query("code")
-	err, oauthUser := oauthService.Callback(code, verifier, op, nonce)
-	if err != nil {
-		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-			"message":     "OauthFailed",
-			"sub_message": err.Error(),
-		})
-		return
-	}
-	userId := oauthCache.UserId
-	openid := oauthUser.OpenId
-	if action == service.OauthActionTypeBind {
-
-		//fmt.Println("bind", ty, userData)
-		// 检查此openid是否已经绑定过
-		utr := oauthService.UserThirdInfo(op, openid)
-		if utr.UserId > 0 {
-			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-				"message": "OauthHasBindOtherUser",
-			})
+	switch oauthCache.Action {
+	case service.OauthActionTypeBind:
+		user := users.InfoById(oauthCache.UserId)
+		if user.Id == 0 || !users.CheckUserEnable(user) {
+			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "NoAccess"})
 			return
 		}
-		//绑定
-		user = service.AllService.UserService.InfoById(userId)
+		if err := oauthService.BindOauthUser(user.Id, oauthUser, op); err != nil {
+			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "BindFail"})
+			return
+		}
+		oauthService.DeleteOauthCache(cacheKey)
+		c.HTML(http.StatusOK, "oauth_success.html", gin.H{"message": "BindSuccess"})
+	case service.OauthActionTypeLogin:
+		user := users.InfoByOauthId(op, oauthUser.OpenId)
 		if user == nil {
-			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-				"message": "ItemNotFound",
-			})
-			return
-		}
-		//绑定
-		err := oauthService.BindOauthUser(userId, oauthUser, op)
-		if err != nil {
-			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-				"message": "BindFail",
-			})
-			return
-		}
-		c.HTML(http.StatusOK, "oauth_success.html", gin.H{
-			"message": "BindSuccess",
-		})
-		return
-
-	} else if action == service.OauthActionTypeLogin {
-		//登录
-		if userId != 0 {
-			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-				"message": "OauthHasBeenSuccess",
-			})
-			return
-		}
-		user = service.AllService.UserService.InfoByOauthId(op, openid)
-		if user == nil {
-			oauthConfig := oauthService.InfoByOp(op)
-			if !*oauthConfig.AutoRegister {
-				//c.String(http.StatusInternalServerError, "还未绑定用户，请先绑定")
+			provider := oauthService.InfoByOp(op)
+			if provider.Id == 0 {
+				c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthFailed"})
+				return
+			}
+			if provider.AutoRegister != nil && *provider.AutoRegister {
+				err, user = users.RegisterByOauth(oauthUser, op)
+				if err != nil && !errors.Is(err, service.ErrOauthAccountLinkRequired) {
+					c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "OauthFailed"})
+					return
+				}
+			}
+			if user == nil {
 				oauthCache.UpdateFromOauthUser(oauthUser)
 				c.Redirect(http.StatusFound, "/_admin/#/oauth/bind/"+cacheKey)
 				return
 			}
-
-			//自动注册
-			err, user = service.AllService.UserService.RegisterByOauth(oauthUser, op)
-			if err != nil {
-				c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-					"message": err.Error(),
-				})
-				return
-			}
+		}
+		if !users.CheckUserEnable(user) {
+			c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "NoAccess"})
+			return
 		}
 		oauthCache.UserId = user.Id
-		oauthService.SetOauthCache(cacheKey, oauthCache, 0)
-		// 如果是webadmin，登录成功后跳转到webadmin
-		if oauthCache.DeviceType == model.LoginLogClientWebAdmin {
-			/*service.AllService.UserService.Login(u, &model.LoginLog{
-				UserId:   u.Id,
-				Client:   "webadmin",
-				Uuid:     "", //must be empty
-				Ip:       c.ClientIP(),
-				Type:     model.LoginLogTypeOauth,
-				Platform: oauthService.DeviceOs,
-			})*/
+		if oauthCache.WebAdmin {
 			c.Redirect(http.StatusFound, "/_admin/#/")
 			return
 		}
-		c.HTML(http.StatusOK, "oauth_success.html", gin.H{
-			"message": "OauthSuccess",
-		})
-		return
-	} else {
-		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{
-			"message": "ParamsError",
-		})
-		return
+		c.HTML(http.StatusOK, "oauth_success.html", gin.H{"message": "OauthSuccess"})
+	default:
+		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "ParamsError"})
 	}
-
 }
 
 type MessageParams struct {

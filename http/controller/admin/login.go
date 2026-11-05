@@ -185,6 +185,7 @@ func (ct *Login) LoginOptions(c *gin.Context) {
 // @Produce  json
 // @Router /admin/oidc/auth [post]
 func (ct *Login) OidcAuth(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	// o := &api.Oauth{}
 	// o.OidcAuth(c)
 	f := &apiReq.OidcAuthRequest{}
@@ -202,6 +203,7 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 
 	service.AllService.OauthService.SetOauthCache(state, &service.OauthCacheItem{
 		Action:     service.OauthActionTypeLogin,
+		WebAdmin:   true,
 		Op:         f.Op,
 		Id:         f.Id,
 		DeviceType: "webadmin",
@@ -229,7 +231,7 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 // @Router /admin/oidc/auth-query [get]
 func (ct *Login) OidcAuthQuery(c *gin.Context) {
 	o := &api.Oauth{}
-	u, ut := o.OidcAuthQueryPre(c)
+	u, ut := o.OidcAuthQueryPre(c, true)
 	if ut == nil {
 		return
 	}

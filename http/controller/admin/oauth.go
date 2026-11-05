@@ -8,6 +8,7 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	adminReq "github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
@@ -16,20 +17,30 @@ type Oauth struct {
 
 // Info
 func (o *Oauth) Info(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	code := c.Query("code")
 	if code == "" {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
 	v := service.AllService.OauthService.GetOauthCache(code)
-	if v == nil {
+	if v == nil || v.Action != service.OauthActionTypeLogin || v.UserId != 0 ||
+		(v.Op == model.OauthTypeWebauth && !global.Config.App.WebSso) ||
+		(v.Op != model.OauthTypeWebauth && v.OpenId == "") {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
 	}
-	response.Success(c, v)
+	name := v.Name
+	if name == "" {
+		name = v.Username
+	}
+	response.Success(c, gin.H{
+		"op": v.Op, "id": v.Id, "device_name": v.DeviceName, "third_name": name,
+	})
 }
 
 func (o *Oauth) ToBind(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
 	f := &adminReq.BindOauthForm{}
 	err := c.ShouldBindJSON(f)
 	if err != nil {
@@ -38,6 +49,10 @@ func (o *Oauth) ToBind(c *gin.Context) {
 	}
 	u := service.AllService.UserService.CurUser(c)
 
+	if f.Op == model.OauthTypeWebauth {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
 	utr := service.AllService.UserService.UserThirdInfo(u.Id, f.Op)
 	if utr.Id > 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "OauthHasBindOtherUser"))
@@ -76,15 +91,19 @@ func (o *Oauth) Confirm(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	v := service.AllService.OauthService.GetOauthCache(j.Code)
+	v, unlock := service.AllService.OauthService.LockOauthCache(j.Code)
 	if v == nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OauthExpired"))
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
-	v.UserId = u.Id
-	service.AllService.OauthService.SetOauthCache(j.Code, v, 0)
-	response.Success(c, v)
+	defer unlock()
+	if !global.Config.App.WebSso || v.Op != model.OauthTypeWebauth ||
+		v.Action != service.OauthActionTypeLogin || v.UserId != 0 {
+		response.Fail(c, 403, response.TranslateMsg(c, "NoAccess"))
+		return
+	}
+	v.UserId = service.AllService.UserService.CurUser(c).Id
+	response.Success(c, nil)
 }
 
 func (o *Oauth) BindConfirm(c *gin.Context) {
@@ -99,9 +118,15 @@ func (o *Oauth) BindConfirm(c *gin.Context) {
 		return
 	}
 	oauthService := service.AllService.OauthService
-	oauthCache := oauthService.GetOauthCache(j.Code)
+	oauthCache, unlock := oauthService.LockOauthCache(j.Code)
 	if oauthCache == nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OauthExpired"))
+		return
+	}
+	defer unlock()
+	if oauthCache.Action != service.OauthActionTypeLogin || oauthCache.Op == model.OauthTypeWebauth ||
+		oauthCache.UserId != 0 || oauthCache.OpenId == "" {
+		response.Fail(c, 403, response.TranslateMsg(c, "NoAccess"))
 		return
 	}
 	oauthUser := oauthCache.ToOauthUser()
@@ -113,8 +138,7 @@ func (o *Oauth) BindConfirm(c *gin.Context) {
 	}
 
 	oauthCache.UserId = user.Id
-	oauthService.SetOauthCache(j.Code, oauthCache, 0)
-	response.Success(c, oauthCache)
+	response.Success(c, gin.H{"device_type": oauthCache.DeviceType})
 }
 
 func (o *Oauth) Unbind(c *gin.Context) {

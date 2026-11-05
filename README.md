@@ -171,6 +171,7 @@
 | RUSTDESK_API_APP_REGISTER_STATUS                       | 注册用户默认状态; 1 启用，2 禁用, 默认 1                                                      | `1`                          |
 | RUSTDESK_API_APP_CAPTCHA_THRESHOLD                     | 验证码触发次数; -1 不启用， 0 一直启用， >0 登录错误次数后启用 ;默认 `3`                                  | `3`                          |
 | RUSTDESK_API_APP_BAN_THRESHOLD                         | 同一 IP 在 10 分钟内的密码登录失败次数上限，达到后暂停登录 30 分钟。默认 `10`，`0` 为禁用。            | `10`                         |
+| RUSTDESK_API_APP_AUDIT_ALLOWED_SOURCES | 允许上报连接和文件审计的 IP 或 CIDR，以逗号分隔。留空允许旧客户端直接上报。经反代时应设置可信代理。 | `10.0.0.0/24,192.0.2.10` |
 | -----ADMIN配置-----                                      | ----------                                                                     | ----------                   |
 | RUSTDESK_API_ADMIN_TITLE                               | 后台标题                                                                           | `RustDesk Api Admin`         |
 | RUSTDESK_API_ADMIN_HELLO                               | 后台欢迎语，可以使用`html`                                                               |                              |

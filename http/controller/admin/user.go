@@ -296,11 +296,39 @@ func (ct *User) MyOauth(c *gin.Context) {
 
 // groupUsers
 func (ct *User) GroupUsers(c *gin.Context) {
-	aG := service.AllService.GroupService.List(1, 999, nil)
-	aU := service.AllService.UserService.List(1, 9999, nil)
+	users := service.AllService.UserService
+	current := users.CurUser(c)
+	isAdmin := users.IsAdmin(current)
+	groups := service.AllService.GroupService.List(1, 999, func(tx *gorm.DB) {
+		if !isAdmin {
+			tx.Where("id = ?", current.GroupId)
+		}
+	})
+	type directoryUser struct {
+		Id       uint   `json:"id"`
+		GroupId  uint   `json:"group_id"`
+		Username string `json:"username"`
+		Nickname string `json:"nickname"`
+	}
+	directory := make([]directoryUser, 0)
+	query := service.DB.Model(&model.User{}).Select("id", "group_id", "username", "nickname")
+	if !isAdmin {
+		if current.GroupId == 0 {
+			query = query.Where("id = ?", current.Id)
+		} else {
+			query = query.Where("group_id = ?", current.GroupId)
+		}
+	}
+	if err := query.Order("id").Limit(9999).Find(&directory).Error; err != nil {
+		response.Fail(c, 500, response.TranslateMsg(c, "SystemError"))
+		return
+	}
+	if groups.Groups == nil {
+		groups.Groups = []*model.Group{}
+	}
 	response.Success(c, gin.H{
-		"groups": aG.Groups,
-		"users":  aU.Users,
+		"groups": groups.Groups,
+		"users":  directory,
 	})
 }
 

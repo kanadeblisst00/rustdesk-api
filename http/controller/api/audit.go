@@ -1,13 +1,18 @@
 package api
 
 import (
+	"errors"
+	"net/http"
+	"strings"
+	"time"
+
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
+	"github.com/lejianwen/rustdesk-api/v2/global"
 	request "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"time"
 )
 
 type Audit struct {
@@ -25,37 +30,31 @@ type Audit struct {
 // @Router /audit/conn [post]
 func (a *Audit) AuditConn(c *gin.Context) {
 	af := &request.AuditConnForm{}
-	err := c.ShouldBindBodyWith(af, binding.JSON)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
+	if !bindAudit(c, af) {
 		return
 	}
-	/*ttt := &gin.H{}
-	c.ShouldBindBodyWith(ttt, binding.JSON)
-	fmt.Println(ttt)*/
-	ac := af.ToAuditConn()
-	if af.Action == model.AuditActionNew {
-		service.AllService.AuditService.CreateAuditConn(ac)
-	} else if af.Action == model.AuditActionClose {
-		ex := service.AllService.AuditService.InfoByPeerIdAndConnId(af.Id, af.ConnId)
-		if ex.Id != 0 {
-			ex.CloseTime = time.Now().Unix()
-			service.AllService.AuditService.UpdateAuditConn(ex)
-		}
-	} else if af.Action == "" {
-		ex := service.AllService.AuditService.InfoByPeerIdAndConnId(af.Id, af.ConnId)
-		if ex.Id != 0 {
-			up := &model.AuditConn{
-				IdModel:   model.IdModel{Id: ex.Id},
-				FromPeer:  ac.FromPeer,
-				FromName:  ac.FromName,
-				SessionId: ac.SessionId,
-				Type:      ac.Type,
-			}
-			service.AllService.AuditService.UpdateAuditConn(up)
-		}
+	if strings.TrimSpace(af.Id) == "" || af.ConnId <= 0 {
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return
 	}
-	response.Success(c, "")
+
+	audit := service.AllService.AuditService
+	ac := af.ToAuditConn()
+	var err error
+	switch af.Action {
+	case model.AuditActionNew:
+		err = audit.CreateAuditConn(ac)
+	case model.AuditActionClose:
+		err = audit.UpdateReportedConn(ac, &model.AuditConn{CloseTime: time.Now().Unix()})
+	case "":
+		err = audit.UpdateReportedConn(ac, &model.AuditConn{
+			FromPeer: ac.FromPeer, FromName: ac.FromName, SessionId: ac.SessionId, Type: ac.Type,
+		})
+	default:
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	respondAudit(c, err)
 }
 
 // AuditFile
@@ -70,15 +69,35 @@ func (a *Audit) AuditConn(c *gin.Context) {
 // @Router /audit/file [post]
 func (a *Audit) AuditFile(c *gin.Context) {
 	aff := &request.AuditFileForm{}
-	err := c.ShouldBindBodyWith(aff, binding.JSON)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
+	if !bindAudit(c, aff) {
 		return
 	}
-	//ttt := &gin.H{}
-	//c.ShouldBindBodyWith(ttt, binding.JSON)
-	//fmt.Println(ttt)
-	af := aff.ToAuditFile()
-	service.AllService.AuditService.CreateAuditFile(af)
-	response.Success(c, "")
+	af, err := aff.ToAuditFile()
+	if err != nil || strings.TrimSpace(aff.Id) == "" {
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return
+	}
+	respondAudit(c, service.AllService.AuditService.CreateAuditFile(af))
+}
+
+func bindAudit(c *gin.Context, form any) bool {
+	if err := c.ShouldBindBodyWith(form, binding.JSON); err != nil {
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			c.JSON(http.StatusRequestEntityTooLarge, response.ErrorResponse{Error: "Audit payload too large"})
+			return false
+		}
+		response.Error(c, response.TranslateMsg(c, "ParamsError"))
+		return false
+	}
+	return true
+}
+
+func respondAudit(c *gin.Context, err error) {
+	if err != nil {
+		global.Logger.WithError(err).Error("Failed to persist RustDesk audit")
+		c.JSON(http.StatusInternalServerError, response.ErrorResponse{Error: response.TranslateMsg(c, "SystemError")})
+		return
+	}
+	c.Status(http.StatusOK)
 }

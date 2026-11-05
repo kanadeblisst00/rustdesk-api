@@ -23,6 +23,8 @@ type App struct {
 	DisablePwdLogin  bool          `mapstructure:"disable-pwd-login"`
 	CaptchaThreshold int           `mapstructure:"captcha-threshold"`
 	BanThreshold     int           `mapstructure:"ban-threshold"`
+
+	AuditAllowedSources string `mapstructure:"audit-allowed-sources"`
 }
 type Admin struct {
 	Title           string `mapstructure:"title"`
@@ -68,6 +70,7 @@ func Init(rowVal *Config, path string) *viper.Viper {
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
 	v.SetEnvPrefix("RUSTDESK_API")
 	v.SetDefault("app.ban-threshold", 10)
+	v.SetDefault("app.audit-allowed-sources", "")
 	v.SetConfigFile(path)
 	v.SetConfigType("yaml")
 	err := v.ReadInConfig()

@@ -334,10 +334,17 @@ func (us *UserService) InfoByOauthId(op string, openId string) *model.User {
 	return u
 }
 
-// RegisterByOauth 注册
+var ErrOauthAccountLinkRequired = errors.New("existing account requires explicit OAuth binding")
+
+// RegisterByOauth registers a new account. An email match cannot grant access
+// to an existing local or LDAP account.
 func (us *UserService) RegisterByOauth(oauthUser *model.OauthUser, op string) (error, *model.User) {
-	Lock.Lock("registerByOauth")
-	defer Lock.UnLock("registerByOauth")
+	if oauthUser.OpenId == "" {
+		return errors.New("OauthRegisterFailed"), nil
+	}
+	Lock.Lock("oauth-user-binding")
+	defer Lock.UnLock("oauth-user-binding")
+
 	ut := AllService.OauthService.UserThirdInfo(op, oauthUser.OpenId)
 	if ut.Id != 0 {
 		return nil, us.InfoById(ut.UserId)
@@ -346,53 +353,44 @@ func (us *UserService) RegisterByOauth(oauthUser *model.OauthUser, op string) (e
 	if err != nil {
 		return err, nil
 	}
-	//check if this email has been registered
-	email := oauthUser.Email
-	// only email is not empty
+
+	email := strings.ToLower(strings.TrimSpace(oauthUser.Email))
 	if email != "" {
-		email = strings.ToLower(email)
-		// update email to oauthUser, in case it contain upper case
-		oauthUser.Email = email
-		// call this, if find user by email, it will update the email to local database
-		user, ldapErr := AllService.LdapService.GetUserInfoByEmailLocal(email)
-		// If we enable ldap, and the error is not ErrLdapUserNotFound, return the error because we could not sure if the user is not found in ldap
-		if !(errors.Is(ldapErr, ErrLdapNotEnabled) || errors.Is(ldapErr, ErrLdapUserNotFound) || ldapErr == nil) {
-			return ldapErr, user
+		var count int64
+		if err := DB.Model(&model.User{}).Where("LOWER(email) = ?", email).Count(&count).Error; err != nil {
+			return err, nil
 		}
-		if user.Id == 0 {
-			// this means the user is not found in ldap, maybe ldao is not enabled
-			user = us.InfoByEmail(email)
+		if count > 0 {
+			return ErrOauthAccountLinkRequired, nil
 		}
-		if user.Id != 0 {
-			ut.FromOauthUser(user.Id, oauthUser, oauthType, op)
-			DB.Create(ut)
-			return nil, user
+		_, err := AllService.LdapService.GetUserInfoByEmailLdap(email)
+		switch {
+		case err == nil:
+			return ErrOauthAccountLinkRequired, nil
+		case !errors.Is(err, ErrLdapNotEnabled) && !errors.Is(err, ErrLdapUserNotFound):
+			return err, nil
 		}
 	}
 
-	tx := DB.Begin()
-	ut = &model.UserThird{}
-	ut.FromOauthUser(0, oauthUser, oauthType, op)
-	// The initial username should be formatted
-	username := us.formatUsername(oauthUser.Username)
-	usernameUnique := us.GenerateUsernameByOauth(username)
 	user := &model.User{
-		Username: usernameUnique,
+		Username: us.GenerateUsernameByOauth(us.formatUsername(oauthUser.Username)),
 		GroupId:  1,
 	}
 	oauthUser.ToUser(user, false)
-	tx.Create(user)
-	if user.Id == 0 {
-		tx.Rollback()
-		return errors.New("OauthRegisterFailed"), user
+	user.Email = email
+	err = DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Create(user).Error; err != nil {
+			return err
+		}
+		ut.FromOauthUser(user.Id, oauthUser, oauthType, op)
+		return tx.Create(ut).Error
+	})
+	if err != nil {
+		return err, nil
 	}
-	ut.UserId = user.Id
-	tx.Create(ut)
-	tx.Commit()
 	return nil, user
 }
 
-// GenerateUsernameByOauth 生成用户名
 func (us *UserService) GenerateUsernameByOauth(name string) string {
 	for us.IsUsernameExists(name) {
 		name += strconv.Itoa(rand.Intn(10)) // Append a random digit (0-9)

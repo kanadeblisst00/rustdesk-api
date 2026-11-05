@@ -16,6 +16,7 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
+	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
@@ -48,12 +49,17 @@ func TestAuthenticationRoutes(t *testing.T) {
 	}
 	sqlDB.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := db.AutoMigrate(&model.User{}, &model.UserToken{}, &model.LoginLog{}, &model.ServerCmd{}); err != nil {
+	if err := db.AutoMigrate(&model.User{}, &model.UserToken{}, &model.LoginLog{}, &model.ServerCmd{},
+		&model.Oauth{}, &model.UserThird{}, &model.Group{}, &model.Peer{}, &model.AuditConn{}, &model.AuditFile{}); err != nil {
 		t.Fatal(err)
 	}
 
 	config.Init(&global.Config, config.DefaultConfig)
 	global.Config.Gin.Mode = gin.TestMode
+	global.Config.Gin.TrustProxy = ""
+	global.Config.App.WebSso = true
+	global.Config.App.WebClient = 1
+	global.Config.App.AuditAllowedSources = "192.0.2.0/24,2001:db8::5"
 	global.Logger = logrus.New()
 	global.Logger.SetOutput(io.Discard)
 	global.InitI18n()
@@ -66,7 +72,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 		t.Fatalf("default ban threshold = %d, want 10", global.Config.App.BanThreshold)
 	}
 	global.Jwt = jwt.NewJwt("", time.Hour)
-	service.New(&global.Config, db, global.Logger, global.Jwt, nil)
+	service.New(&global.Config, db, global.Logger, global.Jwt, lock.NewLocal())
 	handler := newRouter()
 
 	password, err := utils.EncryptPassword("test-password")
@@ -216,5 +222,8 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || active.Code != 0 {
 			t.Fatalf("logout, revoked and active JWT codes = %d, %d, %d", logout.Code, revoked.Code, active.Code)
 		}
+	})
+	t.Run("additional security boundaries", func(t *testing.T) {
+		testSecurityReview(t, db, handler, admin, user)
 	})
 }

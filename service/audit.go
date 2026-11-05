@@ -1,6 +1,8 @@
 package service
 
 import (
+	"errors"
+
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
@@ -31,16 +33,20 @@ func (as *AuditService) DeleteAuditConn(u *model.AuditConn) error {
 	return DB.Delete(u).Error
 }
 
-// Update 更新
-func (as *AuditService) UpdateAuditConn(u *model.AuditConn) error {
-	return DB.Model(u).Updates(u).Error
-}
-
-// InfoByPeerIdAndConnId
-func (as *AuditService) InfoByPeerIdAndConnId(peerId string, connId int64) (res *model.AuditConn) {
-	res = &model.AuditConn{}
-	DB.Where("peer_id = ? and conn_id = ?", peerId, connId).First(res)
-	return
+// UpdateReportedConn updates the latest open session for the reporting device.
+func (as *AuditService) UpdateReportedConn(report *model.AuditConn, changes *model.AuditConn) error {
+	query := DB.Model(&model.AuditConn{}).
+		Where("peer_id = ? AND conn_id = ? AND uuid = ? AND close_time = 0", report.PeerId, report.ConnId, report.Uuid)
+	var record model.AuditConn
+	err := query.Order("id DESC").First(&record).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		// A repeated close, or an update that arrived before its opening record.
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return DB.Model(&record).Where("close_time = 0").Updates(changes).Error
 }
 
 // ConnInfoById

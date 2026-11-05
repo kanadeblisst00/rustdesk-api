@@ -2,6 +2,8 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 
@@ -17,7 +19,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +36,7 @@ type OidcEndpoint struct {
 }
 
 type OauthCacheItem struct {
+	WebAdmin   bool   `json:"-"`
 	UserId     uint   `json:"user_id"`
 	Id         string `json:"id"` //rustdesk的设备ID
 	Op         string `json:"op"`
@@ -47,8 +49,8 @@ type OauthCacheItem struct {
 	Username   string `json:"username"`
 	Name       string `json:"name"`
 	Email      string `json:"email"`
-	Verifier   string `json:"verifier"` // used for oauth pkce
-	Nonce      string `json:"nonce"`
+	Verifier   string `json:"-"` // used for oauth pkce
+	Nonce      string `json:"-"`
 }
 
 func (oci *OauthCacheItem) ToOauthUser() *model.OauthUser {
@@ -60,7 +62,13 @@ func (oci *OauthCacheItem) ToOauthUser() *model.OauthUser {
 	}
 }
 
-var OauthCache = &sync.Map{}
+type oauthCacheEntry struct {
+	mu        sync.Mutex
+	item      OauthCacheItem
+	expiresAt time.Time
+}
+
+var oauthCache sync.Map
 
 const (
 	OauthActionTypeLogin = "login"
@@ -75,31 +83,56 @@ func (oci *OauthCacheItem) UpdateFromOauthUser(oauthUser *model.OauthUser) {
 }
 
 func (os *OauthService) GetOauthCache(key string) *OauthCacheItem {
-	v, ok := OauthCache.Load(key)
-	if !ok {
+	item, unlock := os.LockOauthCache(key)
+	if item == nil {
 		return nil
 	}
-	return v.(*OauthCacheItem)
+	defer unlock()
+	snapshot := *item
+	return &snapshot
+}
+
+// LockOauthCache serializes transitions on a live code. Callers must unlock it
+// before waiting for the identity provider.
+func (os *OauthService) LockOauthCache(key string) (*OauthCacheItem, func()) {
+	value, ok := oauthCache.Load(key)
+	if !ok {
+		return nil, nil
+	}
+	entry := value.(*oauthCacheEntry)
+	entry.mu.Lock()
+	if current, ok := oauthCache.Load(key); !ok || current != entry || !time.Now().Before(entry.expiresAt) {
+		entry.mu.Unlock()
+		return nil, nil
+	}
+	return &entry.item, entry.mu.Unlock
 }
 
 func (os *OauthService) SetOauthCache(key string, item *OauthCacheItem, expire uint) {
-	OauthCache.Store(key, item)
-	if expire > 0 {
-		time.AfterFunc(time.Duration(expire)*time.Second, func() {
-			os.DeleteOauthCache(key)
-		})
-	}
+	ttl := time.Duration(expire) * time.Second
+	entry := &oauthCacheEntry{item: *item, expiresAt: time.Now().Add(ttl)}
+	oauthCache.Store(key, entry)
+	time.AfterFunc(ttl, func() {
+		oauthCache.CompareAndDelete(key, entry)
+	})
 }
 
 func (os *OauthService) DeleteOauthCache(key string) {
-	OauthCache.Delete(key)
+	oauthCache.Delete(key)
 }
 
 func (os *OauthService) BeginAuth(op string) (error error, state, verifier, nonce, url string) {
-	state = utils.RandomString(10) + strconv.FormatInt(time.Now().Unix(), 10)
+	var randomState [32]byte
+	if _, err := rand.Read(randomState[:]); err != nil {
+		return err, "", "", "", ""
+	}
+	state = hex.EncodeToString(randomState[:])
 	verifier = ""
 	nonce = ""
 	if op == model.OauthTypeWebauth {
+		if !Config.App.WebSso {
+			return errors.New("NoAccess"), "", "", "", ""
+		}
 		url = Config.Rustdesk.ApiServer + "/_admin/#/oauth/" + state
 		//url = "http://localhost:8888/_admin/#/oauth/" + code
 		return nil, state, verifier, nonce, url
@@ -263,7 +296,7 @@ func (os *OauthService) callbackBase(oauthConfig *oauth2.Config, provider *oidc.
 		if nonce != "" {
 			// 验证 nonce
 			var claims struct {
-				Nonce string `json:"nonce"`
+				Nonce string `json:"-"`
 			}
 			if err2 = idToken.Claims(&claims); err2 != nil {
 				Logger.Warn("Failed to parse ID Token claims: ", err)
@@ -361,11 +394,25 @@ func (os *OauthService) UserThirdInfo(op string, openId string) *model.UserThird
 
 // BindOauthUser: Bind third party account
 func (os *OauthService) BindOauthUser(userId uint, oauthUser *model.OauthUser, op string) error {
-	utr := &model.UserThird{}
+	if userId == 0 || oauthUser.OpenId == "" {
+		return errors.New("BindFail")
+	}
+	Lock.Lock("oauth-user-binding")
+	defer Lock.UnLock("oauth-user-binding")
+
 	err, oauthType := os.GetTypeByOp(op)
 	if err != nil {
 		return err
 	}
+	var count int64
+	if err := DB.Model(&model.UserThird{}).Where("op = ? AND (open_id = ? OR user_id = ?)",
+		op, oauthUser.OpenId, userId).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return errors.New("OauthHasBindOtherUser")
+	}
+	utr := &model.UserThird{}
 	utr.FromOauthUser(userId, oauthUser, oauthType, op)
 	return DB.Create(utr).Error
 }
