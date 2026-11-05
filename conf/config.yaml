@@ -64,9 +64,8 @@ jwt:
   expire-duration: 168h
 ldap:
   enable: false
-  url: "ldap://ldap.example.com:389"
-  tls-ca-file: ""
-  tls-verify: false
+  url: "ldaps://ldap.example.com:636" # ldap:// uses mandatory StartTLS
+  tls-ca-file: "" # PEM CA bundle for a private directory CA, or empty for system roots
   base-dn: "dc=example,dc=com"
   bind-dn: "cn=admin,dc=example,dc=com"
   bind-password: "password"

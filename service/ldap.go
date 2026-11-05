@@ -5,10 +5,12 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-ldap/ldap/v3"
 
@@ -27,13 +29,15 @@ var (
 	ErrLdapMailNotMatch      = errors.New("MailNotMatch")
 	ErrLdapConnectFailed     = errors.New("LdapConnectFailed")
 	ErrLdapSearchFailed      = errors.New("LdapSearchRequestFailed")
-	ErrLdapTlsFailed         = errors.New("LdapStartTLSFailed")
+	ErrLdapTlsFailed         = errors.New("LdapTLSFailed")
 	ErrLdapBindService       = errors.New("LdapBindServiceFailed")
 	ErrLdapBindFailed        = errors.New("LdapBindFailed")
 	ErrLdapToLocalUserFailed = errors.New("LdapToLocalUserFailed")
 	ErrLdapCreateUserFailed  = errors.New("LdapCreateUserFailed")
 	ErrLdapPasswordNotMatch  = errors.New("PasswordNotMatch")
 )
+
+const ldapConnectionTimeout = 10 * time.Second
 
 // LdapService is responsible for LDAP authentication and user synchronization.
 type LdapService struct {
@@ -73,45 +77,78 @@ func (lu *LdapUser) ToUser(u *model.User) *model.User {
 	return u
 }
 
-// connectAndBind creates an LDAP connection, optionally starts TLS, and then binds using the provided credentials.
+// connectAndBind verifies the directory's TLS identity before sending credentials.
 func (ls *LdapService) connectAndBind(cfg *config.Ldap, username, password string) (*ldap.Conn, error) {
 	u, err := url.Parse(cfg.Url)
-	if err != nil {
-		return nil, errors.Join(ErrUrlParseFailed, err)
+	if err != nil || u.Hostname() == "" || u.User != nil {
+		return nil, errors.Join(ErrUrlParseFailed, errors.New("LDAP URL must contain a host and no credentials"))
 	}
 
-	var conn *ldap.Conn
-	if u.Scheme == "ldaps" {
-		// WARNING: InsecureSkipVerify: true is not recommended for production
-		tlsConfig := &tls.Config{InsecureSkipVerify: !cfg.TlsVerify}
-		if cfg.TlsCaFile != "" {
-			caCert, err := os.ReadFile(cfg.TlsCaFile)
-			if err != nil {
-				return nil, errors.Join(ErrFileReadFailed, err)
-			}
-			caCertPool := x509.NewCertPool()
-			if !caCertPool.AppendCertsFromPEM(caCert) {
-				return nil, errors.Join(ErrLdapTlsFailed, errors.New("failed to append CA certificate"))
-			}
-			tlsConfig.RootCAs = caCertPool
+	var defaultPort string
+	switch u.Scheme {
+	case "ldap":
+		defaultPort = "389"
+	case "ldaps":
+		defaultPort = "636"
+	default:
+		return nil, errors.Join(ErrUrlParseFailed, errors.New("LDAP URL scheme must be ldap or ldaps"))
+	}
+	port := u.Port()
+	if port == "" {
+		port = defaultPort
+	}
+	tlsConfig := &tls.Config{ServerName: u.Hostname(), MinVersion: tls.VersionTLS12}
+	if cfg.TlsCaFile != "" {
+		caCert, err := os.ReadFile(cfg.TlsCaFile)
+		if err != nil {
+			return nil, errors.Join(ErrFileReadFailed, err)
 		}
-		conn, err = ldap.DialURL(cfg.Url, ldap.DialWithTLSConfig(tlsConfig))
-	} else {
-		conn, err = ldap.DialURL(cfg.Url)
+		tlsConfig.RootCAs = x509.NewCertPool()
+		if !tlsConfig.RootCAs.AppendCertsFromPEM(caCert) {
+			return nil, errors.Join(ErrLdapTlsFailed, errors.New("LDAP CA file contains no valid certificates"))
+		}
 	}
 
+	deadline := time.Now().Add(ldapConnectionTimeout)
+	dialer := net.Dialer{Deadline: deadline}
+	raw, err := dialer.Dial("tcp", net.JoinHostPort(u.Hostname(), port))
 	if err != nil {
 		return nil, errors.Join(ErrLdapConnectFailed, err)
 	}
+	// The socket deadline also covers TLS handshakes and blocked network writes.
+	if err := raw.SetDeadline(deadline); err != nil {
+		raw.Close()
+		return nil, errors.Join(ErrLdapConnectFailed, err)
+	}
 
-	if err = conn.Bind(username, password); err != nil {
+	implicitTLS := u.Scheme == "ldaps"
+	transport := raw
+	if implicitTLS {
+		secure := tls.Client(raw, tlsConfig)
+		if err := secure.Handshake(); err != nil {
+			raw.Close()
+			return nil, errors.Join(ErrLdapTlsFailed, err)
+		}
+		transport = secure
+	}
+	conn := ldap.NewConn(transport, implicitTLS)
+	conn.SetTimeout(ldapConnectionTimeout)
+	conn.Start()
+	if !implicitTLS {
+		if err := conn.StartTLS(tlsConfig); err != nil {
+			conn.Close()
+			return nil, errors.Join(ErrLdapTlsFailed, err)
+		}
+	}
+
+	if err := conn.Bind(username, password); err != nil {
 		conn.Close()
 		return nil, errors.Join(ErrLdapBindService, err)
 	}
 	return conn, nil
 }
 
-// connectAndBindAdmin creates an LDAP connection, optionally starts TLS, and then binds using the admin credentials.
+// connectAndBindAdmin binds using the configured directory reader credentials.
 func (ls *LdapService) connectAndBindAdmin(cfg *config.Ldap) (*ldap.Conn, error) {
 	return ls.connectAndBind(cfg, cfg.BindDn, cfg.BindPassword)
 }
@@ -120,7 +157,10 @@ func (ls *LdapService) connectAndBindAdmin(cfg *config.Ldap) (*ldap.Conn, error)
 func (ls *LdapService) verifyCredentials(cfg *config.Ldap, username, password string) error {
 	ldapConn, err := ls.connectAndBind(cfg, username, password)
 	if err != nil {
-		return ErrLdapPasswordNotMatch
+		if ldap.IsErrorWithCode(err, ldap.LDAPResultInvalidCredentials) {
+			return ErrLdapPasswordNotMatch
+		}
+		return err
 	}
 	defer ldapConn.Close()
 	return nil

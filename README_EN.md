@@ -117,6 +117,7 @@ displaying data.Frontend code is available at [rustdesk-api-web](https://github.
     * Custom commands can be executed
 
 11. **LDAP support.** When LDAP is enabled, local passwords are checked only after the directory confirms that the username is absent from the configured user search base. A directory connection or search failure blocks password login. Directory users must pass LDAP password, status and group checks. Accounts disabled in the admin console stay disabled.
+    - LDAP connections require TLS 1.2 or newer. Use `ldaps://` for implicit TLS or `ldap://` for StartTLS before binding. The server certificate must match the URL host name or IP address. For a private CA, set `ldap.tls-ca-file` to its PEM CA bundle. The legacy `ldap.tls-verify` setting is no longer used. Deployments using plaintext LDAP or unverified certificates need TLS and certificate trust configured before upgrading.
   
 ### Web Client:
 
