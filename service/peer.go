@@ -2,6 +2,7 @@ package service
 
 import (
 	"errors"
+	"strings"
 
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
@@ -14,17 +15,24 @@ type PeerService struct {
 var ErrPeerIdentityMismatch = errors.New("device ID and UUID do not match")
 
 func (ps *PeerService) ReportDevice(report *model.Peer) error {
-	var current model.Peer
-	err := DB.Where("id = ?", report.Id).First(&current).Error
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return err
+	if report == nil || strings.TrimSpace(report.Id) == "" || strings.TrimSpace(report.Uuid) == "" {
+		return errors.New("device ID and UUID are required")
 	}
 	return DB.Transaction(func(tx *gorm.DB) error {
-		if current.RowId == 0 {
-			if err := tx.Create(report).Error; err != nil {
-				return err
-			}
-		} else if err := updateReportedPeer(tx, &current, report); err != nil {
+		// Write first: the unique ID index arbitrates concurrent first reports.
+		// Avoid a read-to-write lock upgrade on SQLite and a failed transaction
+		// from catching a uniqueness error on PostgreSQL.
+		candidate := *report
+		if err := tx.Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "id"}}, DoNothing: true,
+		}).Create(&candidate).Error; err != nil {
+			return err
+		}
+		var current model.Peer
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Where("id = ?", report.Id).First(&current).Error; err != nil {
+			return err
+		}
+		if err := updateReportedPeer(tx, &current, report); err != nil {
 			return err
 		}
 		peer, err := (deviceIdentity{report.Id, report.Uuid}).findPeer(tx)

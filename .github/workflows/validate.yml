@@ -27,6 +27,30 @@ jobs:
           go vet ./...
           git diff --exit-code -- go.mod go.sum
 
+  postgres-peer-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rustdesk_peer_test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d rustdesk_peer_test"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v4
+        with:
+          go-version: '1.23.10'
+      - name: Verify PostgreSQL device identity and migration regressions
+        env:
+          GOFLAGS: -mod=readonly
+          RUSTDESK_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres dbname=rustdesk_peer_test sslmode=disable
+        run: go test -race -count=1 -timeout=240s -run '^(TestPeer|TestDatabasePeer)' ./service ./cmd
+
   admin-frontend:
     runs-on: ubuntu-latest
     steps:

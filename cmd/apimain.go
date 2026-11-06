@@ -26,7 +26,7 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-const DatabaseVersion = 268
+const DatabaseVersion = 269
 
 // @title 管理系统API
 // @version 1.0
@@ -220,7 +220,6 @@ func Migrate(version uint) error {
 		&model.UserToken{},
 		&model.Tag{},
 		&model.AddressBook{},
-		&model.Peer{},
 		&model.Group{},
 		&model.UserThird{},
 		&model.Oauth{},
@@ -254,6 +253,9 @@ func Migrate(version uint) error {
 		}
 		if previous.Version >= version {
 			return nil
+		}
+		if err := service.MigratePeerIdentity(tx); err != nil {
+			return fmt.Errorf("迁移设备唯一标识失败: %w", err)
 		}
 		if previous.Id != 0 && previous.Version < 245 {
 			for _, query := range []string{

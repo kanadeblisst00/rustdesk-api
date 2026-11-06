@@ -156,6 +156,7 @@
 * SQLite 是默认数据库。使用 PostgreSQL 时，将 `gorm.type` 设为 `postgresql`，并填写 `postgresql` 配置。
 * 先在 PostgreSQL 中创建应用数据库，并为应用账号授予在目标 schema 中创建、修改和读写表的权限。服务启动时会初始化或升级表结构。切换数据库引擎前，需另行备份和迁移已有业务数据。
 * 数据库版本 268 会把已保存的会话令牌转换为摘要。升级时先备份数据库并停止旧版本实例，再启动一个新版实例完成迁移。继续使用原 JWT 签名密钥可保留仍有效的 JWT 会话。旧版本回退需要使用升级前备份。
+* 数据库版本 269 为设备 ID 添加唯一约束，UUID 仍可由不同 ID 共用。升级前同样需要备份并停止旧版本实例。若历史数据有重复 ID（包括空 ID），启动会报错并保留设备、归属及原版本号，不会自动合并或删除。可用 `SELECT id, COUNT(*) FROM peers GROUP BY id HAVING COUNT(*) > 1;` 定位冲突，再核对设备 UUID、用户归属及对应会话，修正后重新启动。
 * 语言如果不设置默认为`zh-CN`
 
 ### 环境变量
@@ -348,6 +349,7 @@
 
 - `go test -mod=readonly -race -count=1 ./...` 和 `go vet -mod=readonly ./...` 可运行无外部服务的回归检查；`go.sum` 随源码提交，发布不再执行 `go mod tidy`。
 - Redis 集成用例默认跳过。仅在隔离测试实例上设置 `RUSTDESK_TEST_REDIS_ADDR`（可选 `RUSTDESK_TEST_REDIS_PASSWORD`）后运行；测试使用独立键并在结束后删除。
+- 设备唯一约束、并发上报和迁移回归默认使用临时 SQLite 数据库。设置 `RUSTDESK_TEST_POSTGRES_DSN` 后，可用 `go test -race -count=1 -timeout=240s -run '^(TestPeer|TestDatabasePeer)' ./service ./cmd` 验证 PostgreSQL。连接账号需有创建 schema 的权限；每个用例使用独立 schema 并在结束后删除，仅连接隔离测试数据库。
 - `sh build.sh /绝对路径/新的产物目录` 使用已有本机 Go/CGO 工具链，不修改用户级 Go 配置、不覆盖已有目录。不传路径时使用 `CODEX_BUILD_ROOT`，未设置时使用 `$HOME/codex-builds` 下的独立任务目录。本地脚本只构建本机平台；多平台发布沿用 CI。
 - Swagger 文档更新是独立步骤，使用项目锁定的 `swag v1.16.3`；构建脚本使用仓库内已有文档。
 - HTTP 默认读头 10 秒、读请求 30 秒、写响应 60 秒、空闲 120 秒；请求体上限 8 MiB。可通过 `gin.read-header-timeout`、`read-timeout`、`write-timeout`、`idle-timeout`、`max-body-bytes` 及对应 `RUSTDESK_API_GIN_*` 环境变量配置正值；审计接口继续保留更严格的 256 KiB 上限。大型地址簿可按实际规模调高请求体上限。

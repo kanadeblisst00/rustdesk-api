@@ -46,7 +46,7 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 	global.Logger.SetOutput(io.Discard)
 	global.Localizer = func(string) *i18n.Localizer { return i18n.NewLocalizer(i18n.NewBundle(language.English), "en") }
 
-	for _, from := range []uint{0, 265, 266, 267} {
+	for _, from := range []uint{0, 265, 266, 267, 268} {
 		t.Run(fmt.Sprint(from), func(t *testing.T) {
 			db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "migration.sqlite")), &gorm.Config{})
 			if err != nil {
@@ -107,6 +107,9 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			if newest.Version != from {
 				t.Fatalf("failed migration recorded version %d", newest.Version)
 			}
+			if db.Migrator().HasIndex(&model.Peer{}, "uidx_peers_id") {
+				t.Fatal("failed migration committed the device unique index")
+			}
 			if from == 267 {
 				var token string
 				if err := db.Raw("SELECT token FROM user_tokens WHERE id = 1").Scan(&token).Error; err != nil || token != oldTokens[0] {
@@ -130,6 +133,9 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			}
 			if !db.Migrator().HasTable(&model.AuditReceipt{}) {
 				t.Fatal("migration did not create the audit receipt table")
+			}
+			if !db.Migrator().HasIndex(&model.Peer{}, "uidx_peers_id") {
+				t.Fatal("migration did not create the device unique index")
 			}
 			if from == 267 {
 				if db.Migrator().HasColumn("user_tokens", "token") {
