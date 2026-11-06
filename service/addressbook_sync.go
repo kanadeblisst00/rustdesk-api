@@ -40,11 +40,32 @@ func (s *AddressBookService) updateDefaultAddressBook(tx *gorm.DB, peers []*mode
 		byID[peer.Id] = append(byID[peer.Id], peer)
 	}
 	seen := make(map[string]bool, len(peers))
+	var metadataIDs []string
 	for _, input := range peers {
 		if input == nil || input.Id == "" || seen[input.Id] {
 			return errors.New("invalid or duplicate address book device")
 		}
 		seen[input.Id] = true
+		if len(byID[input.Id]) == 0 && (input.Platform == "" || input.Username == "" || input.Hostname == "") {
+			metadataIDs = append(metadataIDs, input.Id)
+		}
+	}
+	// Bound IN clauses for SQLite's parameter limit and fetch only the fields
+	// needed to enrich new entries. All reads remain on the transaction.
+	const lookupBatchSize = 500
+	metadata := make(map[string]model.Peer, len(metadataIDs))
+	for start := 0; start < len(metadataIDs); start += lookupBatchSize {
+		end := min(start+lookupBatchSize, len(metadataIDs))
+		var devices []model.Peer
+		if err := tx.Select("id", "os", "username", "hostname").Where("id IN ?", metadataIDs[start:end]).Find(&devices).Error; err != nil {
+			return err
+		}
+		for _, device := range devices {
+			metadata[device.Id] = device
+		}
+	}
+	var additions []*model.AddressBook
+	for _, input := range peers {
 		// Copy only client-editable values; identity, ownership and associations
 		// come from the authenticated scope, never from the submitted model.
 		peer := &model.AddressBook{
@@ -59,27 +80,18 @@ func (s *AddressBookService) updateDefaultAddressBook(tx *gorm.DB, peers []*mode
 		}
 		previous := byID[peer.Id]
 		if len(previous) == 0 {
-			if peer.Platform == "" || peer.Username == "" || peer.Hostname == "" {
-				var device model.Peer
-				err := tx.Where("id = ?", peer.Id).First(&device).Error
-				if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-					return err
+			if device, ok := metadata[peer.Id]; ok {
+				if peer.Platform == "" {
+					peer.Platform = s.PlatformFromOs(device.Os)
 				}
-				if err == nil {
-					if peer.Platform == "" {
-						peer.Platform = s.PlatformFromOs(device.Os)
-					}
-					if peer.Username == "" {
-						peer.Username = device.Username
-					}
-					if peer.Hostname == "" {
-						peer.Hostname = device.Hostname
-					}
+				if peer.Username == "" {
+					peer.Username = device.Username
+				}
+				if peer.Hostname == "" {
+					peer.Hostname = device.Hostname
 				}
 			}
-			if err := tx.Create(peer).Error; err != nil {
-				return err
-			}
+			additions = append(additions, peer)
 		} else {
 			// Keep existing duplicate rows consistent without crossing collections.
 			for _, current := range previous {
@@ -89,11 +101,23 @@ func (s *AddressBookService) updateDefaultAddressBook(tx *gorm.DB, peers []*mode
 			}
 		}
 	}
+	// Each row has multiple bound columns; keep inserts below SQLite's older
+	// 999-variable limit as well as PostgreSQL's larger limit.
+	if len(additions) > 0 {
+		if err := tx.CreateInBatches(additions, 25).Error; err != nil {
+			return err
+		}
+	}
+	var deletions []uint
 	for _, current := range stored {
 		if !seen[current.Id] {
-			if err := tx.Delete(current).Error; err != nil {
-				return err
-			}
+			deletions = append(deletions, current.RowId)
+		}
+	}
+	for start := 0; start < len(deletions); start += lookupBatchSize {
+		end := min(start+lookupBatchSize, len(deletions))
+		if err := tx.Where("user_id = ? AND collection_id = 0 AND row_id IN ?", userID, deletions[start:end]).Delete(&model.AddressBook{}).Error; err != nil {
+			return err
 		}
 	}
 	return nil
