@@ -60,43 +60,39 @@ func (pq *PriorityQueue) Pop() interface{} {
 func (m *MemoryCache) Get(key string, value interface{}) error {
 	// 使用反射将存储的值设置到传入的指针变量中
 	val := reflect.ValueOf(value)
-	if val.Kind() != reflect.Ptr {
-		return errors.New("value must be a pointer")
+	if val.Kind() != reflect.Ptr || val.IsNil() {
+		return errors.New("value must be a non-nil pointer")
 	}
 	//设为空值
 	val.Elem().Set(reflect.Zero(val.Elem().Type()))
 
 	m.mu.Lock()
-	defer m.mu.Unlock()
-
-	if m.data == nil {
-		return nil
-	}
-
 	if item, ok := m.data[key]; ok {
 		if item.Expiration < time.Now().UnixNano() {
 			m.deleteItem(item)
+			m.mu.Unlock()
 			return nil
 		}
 		//移动到队列尾部
 		m.ll.MoveToBack(item.ListEle)
-
-		err := DecodeValue(item.Value, value)
-		if err != nil {
-			return err
-		}
+		data := item.Value
+		m.mu.Unlock()
+		// JSON callbacks may access the cache. Decode the immutable snapshot
+		// after releasing the lock, so other keys can proceed as well.
+		return DecodeValue(data, value)
 	}
+	m.mu.Unlock()
 	return nil
 }
 
 func (m *MemoryCache) Set(key string, value interface{}, exp int) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-
 	v, err := EncodeValue(value)
 	if err != nil {
 		return err
 	}
+	// Marshal user-provided values before entering the cache critical section.
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	//key 所占用的内存
 	keyBytes := int64(len(key))
 	//value所占用的内存空间大小

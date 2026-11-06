@@ -4,50 +4,55 @@ import (
 	"crypto/md5"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 )
 
 type FileCache struct {
-	mu    sync.Mutex
-	locks map[string]*sync.Mutex
-	Dir   string
+	Dir string
 }
 
+// Bound synchronization memory independently of the number of cache keys.
+// Instances sharing a directory also share locks for the same file.
+var fileCacheLocks [256]sync.Mutex
+
 func (fc *FileCache) getLock(key string) *sync.Mutex {
-	fc.mu.Lock()
-	defer fc.mu.Unlock()
-	if fc.locks == nil {
-		fc.locks = make(map[string]*sync.Mutex)
+	if absolute, err := filepath.Abs(key); err == nil {
+		key = absolute
 	}
-	if _, ok := fc.locks[key]; !ok {
-		fc.locks[key] = new(sync.Mutex)
-	}
-	return fc.locks[key]
+	hash := md5.Sum([]byte(key))
+	return &fileCacheLocks[hash[0]]
 }
 
 func (c *FileCache) Get(key string, value interface{}) error {
-	data, _ := c.getValue(key)
-	err := DecodeValue(data, value)
-	return err
+	data, err := c.getValue(key)
+	if err != nil {
+		return err
+	}
+	return DecodeValue(data, value)
 }
 
-// 获取值,如果文件不存在或者过期，返回空，过滤掉错误
+// Read and expiry removal must use the same lock as replacement writes.
 func (c *FileCache) getValue(key string) (string, error) {
 	f := c.fileName(key)
+	lock := c.getLock(f)
+	lock.Lock()
+	defer lock.Unlock()
 	fileInfo, err := os.Stat(f)
 	if err != nil {
-		//文件不存在
-		return "", nil
+		return "", err
 	}
-	difT := time.Now().Sub(fileInfo.ModTime())
+	difT := time.Since(fileInfo.ModTime())
 	if difT >= 0 {
-		os.Remove(f)
-		return "", nil
+		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {
+			return "", err
+		}
+		return "", os.ErrNotExist
 	}
 	data, err := os.ReadFile(f)
 	if err != nil {
-		return "", nil
+		return "", err
 	}
 	return string(data), nil
 }
@@ -59,16 +64,29 @@ func (c *FileCache) saveValue(key string, value string, exp int) error {
 	lock.Lock()
 	defer lock.Unlock()
 
-	err := os.WriteFile(f, ([]byte)(value), 0644)
+	// Publish only complete values with their expiry already set. A failed
+	// write leaves the previous entry intact instead of truncating it.
+	file, err := os.CreateTemp(filepath.Dir(f), ".rustdesk-cache-*")
 	if err != nil {
+		return err
+	}
+	temporary := file.Name()
+	defer os.Remove(temporary)
+	if _, err := file.Write([]byte(value)); err != nil {
+		_ = file.Close()
+		return err
+	}
+	if err := file.Close(); err != nil {
 		return err
 	}
 	if exp <= 0 {
 		exp = MaxTimeOut
 	}
 	expFromNow := time.Now().Add(time.Duration(exp) * time.Second)
-	err = os.Chtimes(f, expFromNow, expFromNow)
-	return err
+	if err := os.Chtimes(temporary, expFromNow, expFromNow); err != nil {
+		return err
+	}
+	return os.Rename(temporary, f)
 }
 
 func (c *FileCache) Set(key string, value interface{}, exp int) error {
@@ -86,7 +104,7 @@ func (c *FileCache) SetDir(path string) {
 }
 
 func (c *FileCache) fileName(key string) string {
-	f := c.Dir + string(os.PathSeparator) + fmt.Sprintf("%x", md5.Sum([]byte(key)))
+	f := filepath.Join(c.Dir, fmt.Sprintf("%x", md5.Sum([]byte(key))))
 	return f
 }
 
@@ -97,7 +115,6 @@ func (c *FileCache) Gc() error {
 
 func NewFileCache() *FileCache {
 	return &FileCache{
-		locks: make(map[string]*sync.Mutex),
-		Dir:   os.TempDir(),
+		Dir: os.TempDir(),
 	}
 }
