@@ -2,6 +2,7 @@ package http
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -14,12 +15,16 @@ import (
 	"github.com/sirupsen/logrus"
 )
 
-func ApiInit() {
+func ApiInit() error {
 	handler := newRouter()
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go pruneAuditReceipts(ctx)
-	Run(handler, global.Config.Gin.ApiAddr)
+	err := Run(handler, global.Config.Gin.ApiAddr)
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 func pruneAuditReceipts(ctx context.Context) {
@@ -64,7 +69,7 @@ func newRouter() *gin.Engine {
 	g.NoRoute(func(c *gin.Context) {
 		c.String(http.StatusNotFound, "404 not found")
 	})
-	g.Use(middleware.Logger(), gin.Recovery())
+	g.Use(middleware.Logger(), gin.Recovery(), middleware.BodyLimit(global.Config.Gin.BodyLimit()))
 	router.WebInit(g)
 	router.Init(g)
 	router.ApiInit(g)

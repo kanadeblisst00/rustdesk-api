@@ -23,6 +23,11 @@ gin:
   mode: "release" #release,debug,test
   resources-path: 'resources'  #对外静态文件目录
   trust-proxy: ""
+  read-header-timeout: 10s
+  read-timeout: 30s
+  write-timeout: 60s
+  idle-timeout: 120s
+  max-body-bytes: 8388608 # 单次请求体上限，8 MiB；大型地址簿可按需调高
 gorm:
   type: "sqlite"
   max-idle-conns: 10
