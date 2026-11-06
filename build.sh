@@ -1,46 +1,35 @@
 #!/bin/sh
+set -eu
 
-set -e
-# Automatically get the current environment's GOARCH; if not defined, use the detected system architecture
-GOARCH=${GOARCH:-$(go env GOARCH)}
-DOCS="true"
-# Safely remove the old release directory
-rm -rf release
-
-# Set Go environment variables
-go env -w GO111MODULE=on
-go env -w GOPROXY=https://goproxy.cn,direct
-go env -w CGO_ENABLED=1
-go env -w GOOS=linux
-go env -w GOARCH=${GOARCH}
-
-
-# Generate Swagger documentation if DOCS is not empty
-if [ -n "${DOCS}" ]; then
-    # Check if swag is installed
-    if ! command -v swag &> /dev/null; then
-        echo "swag command not found. Please install it using:"
-        echo "go install github.com/swaggo/swag/cmd/swag@latest"
-        echo "Skipping Swagger documentation generation due to missing swag tool."
-    else
-        echo "Generating Swagger documentation..."
-        swag init -g cmd/apimain.go --output docs/api --instanceName api --exclude http/controller/admin
-        swag init -g cmd/apimain.go --output docs/admin --instanceName admin --exclude http/controller/api
-    fi
-else
-    echo "Skipping Swagger documentation generation due to DOCS is empty."
+# Native builds only; release cross compilation remains in the CI workflow.
+project_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+cd "$project_dir"
+host_os=$(go env GOHOSTOS)
+host_arch=$(go env GOHOSTARCH)
+target_os=${GOOS:-$host_os}
+target_arch=${GOARCH:-$host_arch}
+if [ "$target_os" != "$host_os" ] || [ "$target_arch" != "$host_arch" ]; then
+    echo "Target $target_os/$target_arch differs from host $host_os/$host_arch; use the designated target machine or CI." >&2
+    exit 1
 fi
-
-# Compile the Go code and output it to the release directory
-go build -o release/apimain cmd/apimain.go
-
-# Copy resource files to the release directory
-cp -ar resources release/
-cp -ar docs release/
-cp -ar conf release/
-
-# Create necessary directory structures
-mkdir -p release/data
-mkdir -p release/runtime
-
-echo "Build and setup completed successfully."
+if [ "$(go env CGO_ENABLED)" != 1 ]; then
+    echo "SQLite requires an existing native CGO toolchain (CGO_ENABLED=1)." >&2
+    exit 1
+fi
+compiler=${CC:-$(go env CC)}
+command -v "$compiler" >/dev/null 2>&1 || { echo "Native compiler unavailable: $compiler" >&2; exit 1; }
+build_root=${CODEX_BUILD_ROOT:-"$HOME/codex-builds"}
+output=${1:-"$build_root/rustdesk-api/$(date +%Y%m%d-%H%M%S)-$$/release"}
+case "$output" in /*) ;; *) echo "Output directory must be absolute." >&2; exit 1 ;; esac
+if [ -e "$output" ] || [ -L "$output" ]; then
+    echo "Output already exists; refusing to replace it: $output" >&2
+    exit 1
+fi
+mkdir -p "$(dirname -- "$output")"
+mkdir "$output"
+binary=apimain
+if [ "$target_os" = windows ]; then binary=apimain.exe; fi
+GOOS="$target_os" GOARCH="$target_arch" CGO_ENABLED=1 go build -mod=readonly -o "$output/$binary" ./cmd
+cp -R resources docs conf "$output/"
+mkdir -p "$output/data" "$output/runtime"
+echo "Build completed: $output"

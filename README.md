@@ -343,3 +343,12 @@
 ## 感谢你的支持！如果这个项目对你有帮助，请点个⭐️鼓励一下，谢谢！
 
 [lejianwen/rustdesk-server]: https://github.com/lejianwen/rustdesk-server
+
+### 回归验证与本机构建
+
+- `go test -mod=readonly -race -count=1 ./...` 和 `go vet -mod=readonly ./...` 可运行无外部服务的回归检查；`go.sum` 随源码提交，发布不再执行 `go mod tidy`。
+- Redis 集成用例默认跳过。仅在隔离测试实例上设置 `RUSTDESK_TEST_REDIS_ADDR`（可选 `RUSTDESK_TEST_REDIS_PASSWORD`）后运行；测试使用独立键并在结束后删除。
+- `sh build.sh /绝对路径/新的产物目录` 使用已有本机 Go/CGO 工具链，不修改用户级 Go 配置、不覆盖已有目录。不传路径时使用 `CODEX_BUILD_ROOT`，未设置时使用 `$HOME/codex-builds` 下的独立任务目录。本地脚本只构建本机平台；多平台发布沿用 CI。
+- Swagger 文档更新是独立步骤，使用项目锁定的 `swag v1.16.3`；构建脚本使用仓库内已有文档。
+- HTTP 默认读头 10 秒、读请求 30 秒、写响应 60 秒、空闲 120 秒；请求体上限 8 MiB。可通过 `gin.read-header-timeout`、`read-timeout`、`write-timeout`、`idle-timeout`、`max-body-bytes` 及对应 `RUSTDESK_API_GIN_*` 环境变量配置正值；审计接口继续保留更严格的 256 KiB 上限。大型地址簿可按实际规模调高请求体上限。
+- 通用分页默认每页 10 条，最大 1000 条，最大页码 1000000，响应返回实际生效值。旧地址簿全量同步读取不使用分页，只更新当前用户默认集合，并原子更新地址和标签。

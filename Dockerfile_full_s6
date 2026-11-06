@@ -1,6 +1,6 @@
-FROM rustdesk/rustdesk-server-s6:latest AS server
+FROM rustdesk/rustdesk-server-s6@sha256:5974cd791a5aca6fbf01a167b37e7427db1d136e95b2710c33a34fdc9fea724c AS server
 
-FROM alpine
+FROM alpine@sha256:3f4d6b32e26703c6082839234f43769d5046b3ac7c910033911d1e71d8cd630a
 
 ARG BUILDARCH
 WORKDIR /app

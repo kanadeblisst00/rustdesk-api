@@ -1,0 +1,48 @@
+name: Validate
+
+on:
+  pull_request:
+  push:
+    branches: ['**']
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  go-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v4
+        with:
+          go-version: '1.23.10'
+      - name: Verify dependencies and run regression tests
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          go mod download
+          go mod verify
+          go test -race -count=1 -timeout=180s ./...
+          go vet ./...
+          git diff --exit-code -- go.mod go.sum
+
+  admin-frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: lejianwen/rustdesk-api-web
+          path: rustdesk-api-web
+          ref: 3998c2a9213fcd047252776d0f0db33e6717026c
+      - uses: actions/setup-node@v2
+        with:
+          node-version: '20'
+      - name: Verify patched frontend and build
+        working-directory: rustdesk-api-web
+        run: |
+          git apply ../patches/rustdesk-api-web-logout.patch ../patches/rustdesk-api-web-theme.patch
+          npm ci
+          node ../scripts/verify-admin-frontend.cjs .
+          npm run build
