@@ -32,19 +32,22 @@ type Ab struct {
 func (a *Ab) Ab(c *gin.Context) {
 	user := service.AllService.UserService.CurUser(c)
 
-	al := service.AllService.AddressBookService.ListByUserIdAndCollectionId(user.Id, 0, 1, 1000)
-	tags := service.AllService.TagService.ListByUserIdAndCollectionId(user.Id, 0)
+	peers, tags, err := service.AllService.AddressBookService.DefaultAddressBook(c.Request.Context(), user.Id)
+	if err != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 
 	tagColors := map[string]uint{}
 	//将tags中的name转成一个以逗号分割的字符串
 	var tagNames []string
-	for _, tag := range tags.Tags {
+	for _, tag := range tags {
 		tagNames = append(tagNames, tag.Name)
 		tagColors[tag.Name] = tag.Color
 	}
 	tgc, _ := json.Marshal(tagColors)
 	res := &api.AbList{
-		Peers:     al.AddressBooks,
+		Peers:     peers,
 		Tags:      tagNames,
 		TagColors: string(tgc),
 	}
@@ -87,13 +90,11 @@ func (a *Ab) UpAb(c *gin.Context) {
 	}
 	user := service.AllService.UserService.CurUser(c)
 
-	err = service.AllService.AddressBookService.UpdateAddressBook(abd.Peers, user.Id)
+	err = service.AllService.AddressBookService.SyncDefaultAddressBook(c.Request.Context(), abd.Peers, tc, user.Id)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
 	}
-
-	service.AllService.TagService.UpdateTags(user.Id, tc)
 
 	c.JSON(http.StatusOK, nil)
 }

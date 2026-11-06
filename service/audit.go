@@ -19,6 +19,7 @@ type AuditService struct {
 
 func (as *AuditService) AuditConnList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AuditConnList) {
 	res = &model.AuditConnList{}
+	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
 	tx := DB.Model(&model.AuditConn{})
@@ -73,6 +74,7 @@ func (as *AuditService) FileInfoById(id uint) (res *model.AuditFile) {
 
 func (as *AuditService) AuditFileList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AuditFileList) {
 	res = &model.AuditFileList{}
+	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
 	tx := DB.Model(&model.AuditFile{})

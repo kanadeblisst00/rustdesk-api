@@ -12,6 +12,7 @@ type ServerCmdService struct{}
 // List
 func (is *ServerCmdService) List(page, pageSize uint) (res *model.ServerCmdList) {
 	res = &model.ServerCmdList{}
+	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
 	tx := DB.Model(&model.ServerCmd{})

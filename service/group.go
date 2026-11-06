@@ -17,6 +17,7 @@ func (us *GroupService) InfoById(id uint) *model.Group {
 
 func (us *GroupService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.GroupList) {
 	res = &model.GroupList{}
+	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
 	tx := DB.Model(&model.Group{})
@@ -52,6 +53,7 @@ func (us *GroupService) DeviceGroupInfoById(id uint) *model.DeviceGroup {
 
 func (us *GroupService) DeviceGroupList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.DeviceGroupList) {
 	res = &model.DeviceGroupList{}
+	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
 	tx := DB.Model(&model.DeviceGroup{})
