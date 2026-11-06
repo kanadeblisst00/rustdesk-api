@@ -1,0 +1,2417 @@
+diff --git a/src/components/auth-shell.vue b/src/components/auth-shell.vue
+new file mode 100644
+index 0000000..129ce39
+--- /dev/null
++++ b/src/components/auth-shell.vue
+@@ -0,0 +1,39 @@
++<template>
++  <main class="auth-page">
++    <div class="auth-frame">
++      <aside class="auth-brand console-banner">
++        <div class="auth-brand-mark">
++          <img :src="logo" width="36" height="36" alt=""/>
++          <span>RustDesk</span>
++        </div>
++        <connection-art class="auth-art"/>
++        <div>
++          <p class="console-eyebrow">{{ T('Remote access') }}</p>
++          <p class="auth-brand-title">{{ T('Remote desktop workspace') }}</p>
++          <p class="auth-brand-detail">{{ T('Manage devices and address books in one place.') }}</p>
++        </div>
++      </aside>
++      <section class="auth-panel">
++        <div class="auth-card">
++          <div class="auth-heading">
++            <p class="console-eyebrow">{{ appStore.setting.title }}</p>
++            <h1>{{ title }}</h1>
++          </div>
++          <slot/>
++        </div>
++      </section>
++    </div>
++  </main>
++</template>
++
++<script setup>
++  import { useDark } from '@vueuse/core'
++  import logo from '@/assets/logo.png'
++  import ConnectionArt from '@/components/connection-art.vue'
++  import { useAppStore } from '@/store/app'
++  import { T } from '@/utils/i18n'
++
++  defineProps({ title: { type: String, required: true } })
++  const appStore = useAppStore()
++  useDark()
++</script>
+diff --git a/src/components/connection-art.vue b/src/components/connection-art.vue
+new file mode 100644
+index 0000000..81f6cd1
+--- /dev/null
++++ b/src/components/connection-art.vue
+@@ -0,0 +1,20 @@
++<template>
++  <svg viewBox="0 0 360 220" fill="none" aria-hidden="true" focusable="false">
++    <g stroke="#BFB8FF" opacity=".19">
++      <path d="M0 44h360M0 88h360M0 132h360M0 176h360M48 0v220M92 0v220M136 0v220M180 0v220M224 0v220M268 0v220M312 0v220"/>
++      <circle cx="180" cy="110" r="86"/>
++      <circle cx="180" cy="110" r="107" stroke-dasharray="3 7"/>
++    </g>
++    <path d="M80 146h33l25-35m84-1 31-36h34" stroke="#D1CCFF" stroke-width="1.5" stroke-dasharray="4 5"/>
++    <rect x="118" y="66" width="124" height="88" rx="18" fill="#8B7DF1" fill-opacity=".2" stroke="#BDB3FF" stroke-opacity=".66"/>
++    <rect x="130" y="78" width="100" height="58" rx="10" fill="#302570" stroke="#BDB3FF" stroke-opacity=".4"/>
++    <path d="M151 148h58m-41-49 12 8-12 8m19 0h13" stroke="#DED9FF" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
++    <rect x="47" y="125" width="47" height="43" rx="11" fill="#5543AE" stroke="#A99BFF"/>
++    <path d="M60 139h21v12H60zm6 16h9" stroke="#F0EDFF" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
++    <rect x="273" y="51" width="46" height="46" rx="13" fill="#5543AE" stroke="#A99BFF"/>
++    <path d="m288 74 6 6 10-11" stroke="#B3F7D5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
++    <circle cx="108" cy="54" r="3" fill="#BFB4FF"/>
++    <circle cx="251" cy="159" r="4" fill="#B3F7D5"/>
++    <circle cx="310" cy="142" r="2.5" fill="#D0C7FF"/>
++  </svg>
++</template>
+diff --git a/src/layout/components/aside.vue b/src/layout/components/aside.vue
+index 4d43983..f691a14 100644
+--- a/src/layout/components/aside.vue
++++ b/src/layout/components/aside.vue
+@@ -1,20 +1,26 @@
+ <template>
+-  <el-scrollbar class="scroll-sidebar" height="100vh">
+-    <menus></menus>
+-  </el-scrollbar>
++  <div class="console-nav">
++    <div class="console-brand">
++      <img :src="appStore.setting.logo" width="36" height="36" alt=""/>
++      <div v-if="!collapsed">
++        <strong>RustDesk</strong>
++        <span>{{ T('Workspace') }}</span>
++      </div>
++    </div>
++    <el-scrollbar>
++      <nav :aria-label="T('Navigation')">
++        <menus :collapsed="collapsed" @select="$emit('select')"/>
++      </nav>
++    </el-scrollbar>
++  </div>
+ </template>
+-<script>
++
++<script setup>
+   import Menus from '@/layout/components/menu/index.vue'
+-  import { defineComponent, ref, onMounted } from 'vue'
++  import { useAppStore } from '@/store/app'
++  import { T } from '@/utils/i18n'
+
+-  export default defineComponent({
+-    name: 'GAside',
+-    components: { Menus },
+-  })
++  defineProps({ collapsed: Boolean })
++  defineEmits(['select'])
++  const appStore = useAppStore()
+ </script>
+-
+-<style scoped lang="scss">
+-.scroll-sidebar {
+-  background-color: #2d3a4b;
+-}
+-</style>
+diff --git a/src/layout/components/header.vue b/src/layout/components/header.vue
+index 5579890..e184e85 100644
+--- a/src/layout/components/header.vue
++++ b/src/layout/components/header.vue
+@@ -1,72 +1,21 @@
+ <template>
+-  <el-icon class="ex-icon" @click="expandOrFoldSlider">
+-    <el-icon-expand v-if="setting.sideIsCollapse"></el-icon-expand>
+-    <el-icon-fold v-else></el-icon-fold>
+-  </el-icon>
+-  <div class="header-logo">
+-    <img :src="setting.logo" alt="" class="logo">
+-    <div class="title">{{setting.title}}</div>
+-  </div>
+-  <Setting></Setting>
++  <button type="button" class="console-icon-button" :aria-label="T('Navigation')"
++          :aria-expanded="expanded" aria-controls="console-navigation" @click="$emit('toggle')">
++    <el-icon aria-hidden="true">
++      <el-icon-fold v-if="expanded"/>
++      <el-icon-expand v-else/>
++    </el-icon>
++  </button>
++  <div class="console-header-title">{{ appStore.setting.title }}</div>
++  <setting/>
+ </template>
+
+-<script>
+-  import { defineComponent, computed } from 'vue'
+-  import HeaderMenu from '@/layout/components/menu/index.vue'
++<script setup>
+   import Setting from '@/layout/components/setting/index.vue'
+   import { useAppStore } from '@/store/app'
+-  import GTags from '@/layout/components/tags/index.vue'
++  import { T } from '@/utils/i18n'
+
+-  export default defineComponent({
+-    name: 'LayerHeader',
+-    created () {
+-    },
+-    components: { HeaderMenu, Setting, GTags },
+-    watch: {},
+-    setup (props) {
+-      const appStore = useAppStore()
+-      const setting = computed(() => appStore.setting)
+-      const expandOrFoldSlider = () => {
+-        appStore.sideCollapse()
+-      }
+-      return {
+-        setting,
+-        expandOrFoldSlider,
+-      }
+-    },
+-
+-  })
++  defineProps({ expanded: Boolean })
++  defineEmits(['toggle'])
++  const appStore = useAppStore()
+ </script>
+-
+-<style scoped lang="scss">
+-  .ex-icon {
+-    height: 100%;
+-    display: flex;
+-    align-items: center;
+-    margin-right: 10px;
+-    font-size: 16px;
+-    cursor: pointer;
+-  }
+-
+-  .header-logo {
+-    display: flex;
+-    height: 100%;
+-    align-items: center;
+-
+-    .title {
+-      display: block;
+-      margin-left: 10px;
+-    }
+-
+-    .logo {
+-      display: block;
+-      width: 30px;
+-      height: 30px;
+-    }
+-  }
+-
+-
+-</style>
+-<style lang="scss">
+-
+-</style>
+diff --git a/src/layout/components/menu/index.vue b/src/layout/components/menu/index.vue
+index 38de891..44d097e 100644
+--- a/src/layout/components/menu/index.vue
++++ b/src/layout/components/menu/index.vue
+@@ -1,56 +1,17 @@
+ <template>
+-  <el-menu
+-          class="menus"
+-          :collapse="isCollapse"
+-          :default-active="activeIndex"
+-          background-color="#2d3a4b"
+-          text-color="#fff"
+-          active-text-color="#409eff"
+-          router
+-  >
+-    <menu-item v-for="(route,index) in routes" :key="route.name" :route="route"></menu-item>
++  <el-menu class="console-menu" popper-class="console-menu-popover" :collapse="collapsed"
++           :default-active="route.name" router @select="$emit('select')">
++    <menu-item v-for="item in routeStore.routes" :key="item.name" :route="item"/>
+   </el-menu>
+ </template>
+
+-<script>
+-  import { defineComponent, ref, onMounted, watch, computed } from 'vue'
++<script setup>
+   import { useRouteStore } from '@/store/router'
+   import MenuItem from '@/layout/components/menu/item.vue'
+   import { useRoute } from 'vue-router'
+-  import { useAppStore } from '@/store/app'
+
+-  export default defineComponent({
+-    name: 'Menu',
+-    created () {
+-    },
+-    components: { MenuItem },
+-    setup () {
+-      const routes = ref([])
+-      const route = useRoute()
+-      const app = useAppStore()
+-      const isCollapse = computed(() => app.setting.sideIsCollapse)
+-      const activeIndex = computed(() => route.name)
+-
+-      routes.value = useRouteStore().routes
+-      return {
+-        routes,
+-        activeIndex,
+-        isCollapse,
+-      }
+-    },
+-
+-  })
++  defineProps({ collapsed: Boolean })
++  defineEmits(['select'])
++  const routeStore = useRouteStore()
++  const route = useRoute()
+ </script>
+-
+-<style lang="scss" scoped>
+-  .menus {
+-    min-height: 100vh;
+-    border-right: none;
+-    &:not(.el-menu--collapse) {
+-      width: var(--sideBarWidth);
+-    }
+-
+-  }
+-</style>
+-<style>
+-</style>
+diff --git a/src/layout/components/setting/index.vue b/src/layout/components/setting/index.vue
+index 355c1bf..8b7130b 100644
+--- a/src/layout/components/setting/index.vue
++++ b/src/layout/components/setting/index.vue
+@@ -3,7 +3,7 @@
+     <div class="menu-item">
+       <el-switch
+           v-model="isDark"
+-          style="--el-switch-on-color:#18222c"
++          :aria-label="T('Dark mode')"
+       >
+         <template #active-action>
+           <el-icon>
+@@ -17,30 +17,27 @@
+         </template>
+       </el-switch>
+     </div>
+-    <el-dropdown class="menu-item">
+-      <div class="title">
+-        <i class="el-icon el-tooltip__trigger" style="font-size: 24px;">
++    <el-dropdown class="menu-item" trigger="click">
++      <button type="button" class="console-icon-button" :aria-label="T('Language')">
++        <i class="el-icon" aria-hidden="true">
+           <svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 24 24" width="1.2em" height="1.2em">
+             <path fill="currentColor"
+                   d="m18.5 10l4.4 11h-2.155l-1.201-3h-4.09l-1.199 3h-2.154L16.5 10h2zM10 2v2h6v2h-1.968a18.222 18.222 0 0 1-3.62 6.301a14.864 14.864 0 0 0 2.336 1.707l-.751 1.878A17.015 17.015 0 0 1 9 13.725a16.676 16.676 0 0 1-6.201 3.548l-.536-1.929a14.7 14.7 0 0 0 5.327-3.042A18.078 18.078 0 0 1 4.767 8h2.24A16.032 16.032 0 0 0 9 10.877a16.165 16.165 0 0 0 2.91-4.876L2 6V4h6V2h2zm7.5 10.885L16.253 16h2.492L17.5 12.885z"></path>
+           </svg>
+         </i>
+-      </div>
++      </button>
+       <template #dropdown>
+         <el-dropdown-menu>
+           <el-dropdown-item v-for="(v, k) in appStore.setting.langs" @click="changeLang(k)" :key="k">{{ v.name }}</el-dropdown-item>
+         </el-dropdown-menu>
+       </template>
+     </el-dropdown>
+-    <el-dropdown class="menu-item">
+-      <div class="title">
+-        <!--        <el-image class="avatar" :src="user.avatar"></el-image>-->
+-        <span class="nickname">{{ user.username }}</span>
+-        <el-icon>
+-          <el-icon-arrow-down/>
+-        </el-icon>
+-
+-      </div>
++    <el-dropdown class="menu-item" trigger="click">
++      <button type="button" class="console-account" :aria-label="user.username || T('Userinfo')">
++        <span class="console-avatar" aria-hidden="true">{{ (user.username || '?').slice(0, 1).toUpperCase() }}</span>
++        <span class="console-account-name">{{ user.username }}</span>
++        <el-icon aria-hidden="true"><el-icon-arrow-down/></el-icon>
++      </button>
+
+       <template #dropdown>
+         <el-dropdown-menu>
+@@ -83,34 +80,4 @@
+     appStore.changeLang(v)
+   }
+   const isDark = useDark()
+-  // const toggleDark = useToggle(isDark)
+ </script>
+-
+-<style lang="scss" scoped>
+-.setting {
+-  margin-left: auto;
+-  display: flex;
+-  align-items: center;
+-  justify-content: space-around;
+-
+-  .menu-item {
+-    margin-left: 15px;
+-
+-    * {
+-      outline: none;
+-    }
+-  }
+-
+-  .title {
+-    color: #fff;
+-    display: flex;
+-    align-items: center;
+-    justify-content: space-around;
+-
+-
+-    .nickname {
+-      padding: 0 10px;
+-    }
+-  }
+-}
+-</style>
+diff --git a/src/layout/components/tags/index.vue b/src/layout/components/tags/index.vue
+index b2c40ae..c74f648 100644
+--- a/src/layout/components/tags/index.vue
++++ b/src/layout/components/tags/index.vue
+@@ -1,16 +1,11 @@
+ <template>
+-  <el-tag v-for="(t, i) in tags"
+-          :key="t.name"
+-          class="tag"
+-          :closable="t.closeable"
+-          @close="close(t)"
+-          @click="toTag(t)"
+-          :type="t.active?'primary':'info'"
+-          :effect="t.active?'dark':'plain'">
+-    {{ T(t.title) }}
+-  </el-tag>
++  <div v-for="tag in tags" :key="tag.name" class="console-tab" :class="{ 'is-active': tag.active }">
++    <router-link :to="{ name: tag.name }">{{ T(tag.title) }}</router-link>
++    <button v-if="tag.closeable" type="button" :aria-label="T('Close') + ' ' + T(tag.title)" @click="close(tag)">
++      <el-icon aria-hidden="true"><el-icon-close/></el-icon>
++    </button>
++  </div>
+ </template>
+-
+ <script>
+   import { defineComponent, ref, onMounted, watch } from 'vue'
+   import { useTagsStore } from '@/store/tags'
+@@ -49,12 +44,6 @@
+         addTag(route)
+       }
+
+-      const toTag = (tag) => {
+-        if (tag.name !== route.name) {
+-          router.push({ name: tag.name })
+-        }
+-      }
+-
+       onMounted(init)
+       watch(route, (val) => {
+         addTag(val)
+@@ -64,20 +53,8 @@
+         addTag,
+         close,
+         toLastTag,
+-        toTag,
+         T,
+       }
+     },
+   })
+ </script>
+-
+-<style lang="scss" scoped>
+-
+-.tag {
+-  border-radius: 0;
+-  cursor: pointer;
+-
+-  &.active {
+-  }
+-}
+-</style>
+diff --git a/src/layout/index.vue b/src/layout/index.vue
+index d5ab9d4..3ea40f7 100644
+--- a/src/layout/index.vue
++++ b/src/layout/index.vue
+@@ -1,18 +1,21 @@
+ <template>
+   <el-config-provider :locale="appStore.setting.locale.value">
+-    <el-container :style="{'--sideBarWidth': sideBarWidth}">
+-      <el-aside :width="leftWidth" class="app-left">
+-        <g-aside></g-aside>
+-      </el-aside>
+-      <el-container class="app-container ">
+-        <el-header class="app-header">
+-          <g-header></g-header>
+-        </el-header>
+-        <div class="header-tags">
+-          <tags></tags>
++    <div class="console-layout" :style="{ '--sidebar-width': sidebarWidth }">
++      <aside v-if="!isMobile" class="console-sidebar" id="console-navigation">
++        <g-aside :collapsed="collapsed"/>
++      </aside>
++      <div class="console-content">
++        <header class="console-header">
++          <g-header :expanded="isMobile ? mobileMenuOpen : !collapsed" @toggle="toggleNavigation"/>
++        </header>
++        <div class="console-tabs">
++          <tags/>
+         </div>
+-
+-        <el-main class="app-main">
++        <main class="console-main">
++          <div class="console-page-heading">
++            <p class="console-eyebrow">{{ sectionTitle }}</p>
++            <h1>{{ T(pageTitle) }}</h1>
++          </div>
+           <router-view v-slot="{ Component }">
+             <transition mode="out-in" name="el-fade-in-linear">
+               <keep-alive :include="cachedTags">
+@@ -20,52 +23,48 @@
+               </keep-alive>
+             </transition>
+           </router-view>
+-        </el-main>
+-      </el-container>
+-    </el-container>
++        </main>
++      </div>
++      <div v-if="isMobile" id="console-navigation">
++        <el-drawer v-model="mobileMenuOpen" direction="ltr" size="min(290px, 85vw)"
++                   class="console-drawer" :title="T('Navigation')">
++          <g-aside @select="mobileMenuOpen = false"/>
++        </el-drawer>
++      </div>
++    </div>
+   </el-config-provider>
+ </template>
+
+ <script setup>
++  import { computed, ref, watch } from 'vue'
++  import { useMediaQuery } from '@vueuse/core'
++  import { useRoute } from 'vue-router'
+   import { useAppStore } from '@/store/app'
+   import { useTagsStore } from '@/store/tags'
+-  import { ref, computed } from 'vue'
++  import { T } from '@/utils/i18n'
+   import Tags from '@/layout/components/tags/index.vue'
+   import GAside from '@/layout/components/aside.vue'
+   import GHeader from '@/layout/components/header.vue'
+
+   const appStore = useAppStore()
+-  const tagStore = useTagsStore()
+-  const sideBarWidth = computed(() => appStore.setting.locale.sideBarWidth)
+-  const leftWidth = computed(() => appStore.setting.sideIsCollapse ? '64px' : 'var(--sideBarWidth)')
++  const route = useRoute()
++  const cachedTags = useTagsStore().cached
++  const isMobile = useMediaQuery('(max-width: 760px)')
++  const mobileMenuOpen = ref(false)
++  const collapsed = computed(() => appStore.setting.sideIsCollapse)
++  const sidebarWidth = computed(() => collapsed.value ? '76px' : appStore.setting.locale.sideBarWidth)
++  const pageTitle = computed(() => route.name === 'MyInfo' ? 'Workspace' : route.meta.title || route.name)
++  const sectionTitle = computed(() => T(route.matched[0]?.meta.title || 'Workspace'))
+
+-  const cachedTags = ref([])
++  function toggleNavigation () {
++    if (isMobile.value) {
++      mobileMenuOpen.value = !mobileMenuOpen.value
++    } else {
++      appStore.sideCollapse()
++    }
++  }
+
+-  cachedTags.value = tagStore.cached
++  watch([() => route.fullPath, isMobile], () => {
++    mobileMenuOpen.value = false
++  })
+ </script>
+-
+-<style lang="scss" scoped>
+-.app-header {
+-  background-color: #3f454b;
+-  color: var(--basicWhite);
+-  display: flex;
+-  height: 50px;
+-}
+-
+-.header-tags {
+-  height: auto;
+-  border-bottom: 1px solid #eee;
+-  display: flex;
+-  padding: 0;
+-}
+-
+-.app-left {
+-  transition: width 0.5s;
+-}
+-
+-.app-container {
+-  min-height: 100vh;
+-}
+-</style>
+-
+-
+diff --git a/src/styles/style.scss b/src/styles/style.scss
+index 4f766d6..baebc8a 100644
+--- a/src/styles/style.scss
++++ b/src/styles/style.scss
+@@ -49,3 +49,843 @@ html.dark {
+   --tag-bg-color: #24252b;
+   --basicBlack: #fff;
+ }
++
++/* Shared surfaces and controls for the administration console. */
++:root {
++  --console-canvas: #f5f5fb;
++  --console-surface: #fff;
++  --console-raised: #f8f8fd;
++  --console-border: #e2e2ef;
++  --console-ink: #201e38;
++  --console-muted: #625f7c;
++  --console-accent: #5140c9;
++  --console-danger: #a83345;
++  --console-tint: #efecff;
++  --console-shadow: 0 3px 12px #29214b07;
++
++  --el-color-primary: #5140c9;
++  --el-color-primary-light-3: #6756d4;
++  --el-color-primary-light-5: #8678dc;
++  --el-color-primary-light-7: #b6acee;
++  --el-color-primary-light-8: #d5cef7;
++  --el-color-primary-light-9: #efecff;
++  --el-color-primary-dark-2: #4131ae;
++  --el-bg-color: var(--console-surface);
++  --el-bg-color-overlay: var(--console-surface);
++  --el-bg-color-page: var(--console-canvas);
++  --el-text-color-primary: var(--console-ink);
++  --el-text-color-regular: var(--console-muted);
++  --el-text-color-secondary: var(--console-muted);
++  --el-border-color: var(--console-border);
++  --el-border-color-light: var(--console-border);
++  --el-border-color-lighter: var(--console-border);
++  --el-fill-color-light: var(--console-raised);
++  --el-border-radius-base: 8px;
++}
++
++html.dark {
++  --console-canvas: #141321;
++  --console-surface: #1d1b2e;
++  --console-raised: #242139;
++  --console-border: #35314d;
++  --console-ink: #f1eeff;
++  --console-muted: #bab4d0;
++  --console-accent: #c2b5ff;
++  --console-danger: #ff9aa2;
++  --console-tint: #343052;
++  --console-shadow: 0 3px 12px #0002;
++
++  --el-color-primary: #6a55d5;
++  --el-color-primary-light-3: #7864e0;
++  --el-color-primary-light-5: #9282e6;
++  --el-color-primary-light-7: #7163a3;
++  --el-color-primary-light-8: #4f426f;
++  --el-color-primary-light-9: #343052;
++  --el-color-primary-dark-2: #5540bc;
++  --el-bg-color: var(--console-surface);
++  --el-bg-color-overlay: var(--console-surface);
++  --el-bg-color-page: var(--console-canvas);
++  --el-text-color-primary: var(--console-ink);
++  --el-text-color-regular: var(--console-muted);
++  --el-text-color-secondary: var(--console-muted);
++  --el-border-color: var(--console-border);
++  --el-border-color-light: var(--console-border);
++  --el-border-color-lighter: var(--console-border);
++  --el-fill-color-light: var(--console-raised);
++}
++
++html.dark .el-button--primary.is-plain {
++  --el-button-text-color: var(--console-accent);
++}
++
++body {
++  color: var(--console-ink);
++  background: var(--console-canvas);
++}
++
++:where(.console-layout, .console-drawer, .auth-page) :focus-visible {
++  outline: 2px solid var(--console-accent);
++  outline-offset: 2px;
++}
++
++#nprogress .bar {
++  background: var(--console-accent);
++}
++
++.console-layout {
++  display: grid;
++  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
++  min-height: 100vh;
++}
++
++.console-sidebar {
++  position: sticky;
++  top: 0;
++  height: 100dvh;
++  border-right: 1px solid var(--console-border);
++  background: var(--console-surface);
++}
++
++.console-nav {
++  display: flex;
++  flex-direction: column;
++  height: 100%;
++}
++
++.console-brand {
++  display: flex;
++  flex: none;
++  min-height: 75px;
++  box-sizing: border-box;
++  align-items: center;
++  gap: 11px;
++  padding-inline: 19px 12px;
++  border-bottom: 1px solid var(--console-border);
++}
++
++.console-brand img,
++.auth-brand-mark img {
++  flex: none;
++  border-radius: 10px;
++}
++
++.console-brand strong,
++.console-brand span {
++  display: block;
++}
++
++.console-brand strong {
++  font-size: 17px;
++  letter-spacing: -.025em;
++}
++
++.console-brand span {
++  margin-top: 2px;
++  color: var(--console-muted);
++  font-size: 12px;
++}
++
++.console-menu,
++.console-menu-popover .el-menu {
++  --el-menu-bg-color: var(--console-surface);
++  --el-menu-text-color: var(--console-muted);
++  --el-menu-hover-bg-color: var(--console-raised);
++  --el-menu-active-color: var(--console-accent);
++  --el-menu-item-height: 42px;
++  --el-menu-sub-item-height: 38px;
++}
++
++.console-menu.el-menu {
++  border: 0;
++  padding: 12px 8px;
++}
++
++.console-menu.el-menu--collapse {
++  width: 100%;
++}
++
++.console-menu .el-menu-item,
++.console-menu .el-sub-menu__title {
++  margin-bottom: 4px;
++  border-radius: 8px;
++  font-weight: 550;
++}
++
++.console-menu .el-menu-item.is-active,
++.console-menu-popover .el-menu-item.is-active {
++  background: var(--console-tint);
++  font-weight: 650;
++}
++
++.console-menu .el-sub-menu .el-menu-item {
++  min-width: 0;
++  white-space: normal;
++  line-height: 1.25;
++}
++
++.console-menu .el-menu-item [class^='el-icon'],
++.console-menu .el-sub-menu__title [class^='el-icon'] {
++  font-size: 17px;
++}
++
++.console-header {
++  min-width: 0;
++  min-height: 75px;
++  box-sizing: border-box;
++  display: flex;
++  align-items: center;
++  gap: 12px;
++  padding: 10px clamp(14px, 3vw, 40px);
++  background: var(--console-surface);
++  border-bottom: 1px solid var(--console-border);
++}
++
++.console-header-title {
++  min-width: 0;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  font-size: 14px;
++  font-weight: 650;
++}
++
++.console-header .setting {
++  display: flex;
++  flex: none;
++  align-items: center;
++  gap: 10px;
++  margin-inline-start: auto;
++}
++
++.console-icon-button,
++.console-account {
++  display: inline-flex;
++  flex: none;
++  align-items: center;
++  justify-content: center;
++  min-height: 36px;
++  box-sizing: border-box;
++  border: 1px solid var(--console-border);
++  border-radius: 9px;
++  background: var(--console-surface);
++  color: var(--console-muted);
++  cursor: pointer;
++}
++
++.console-icon-button {
++  width: 36px;
++  padding: 0;
++  font-size: 17px;
++}
++
++.console-account {
++  gap: 7px;
++  padding: 3px 7px 3px 3px;
++  font-size: 13px;
++}
++
++.console-icon-button:hover,
++.console-account:hover {
++  background: var(--console-raised);
++  color: var(--console-accent);
++}
++
++.console-avatar {
++  display: grid;
++  place-items: center;
++  width: 27px;
++  height: 27px;
++  border-radius: 7px;
++  background: var(--console-tint);
++  color: var(--console-accent);
++  font-weight: 750;
++}
++
++.console-account-name {
++  max-width: 140px;
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++.console-tabs {
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  min-height: 46px;
++  box-sizing: border-box;
++  overflow-x: auto;
++  padding: 6px clamp(14px, 3vw, 40px);
++  background: var(--console-surface);
++  border-bottom: 1px solid var(--console-border);
++}
++
++.console-tab {
++  display: inline-flex;
++  flex: none;
++  align-items: center;
++  border-radius: 7px;
++  color: var(--console-muted);
++  font-size: 12px;
++  font-weight: 600;
++}
++
++.console-tab a {
++  padding: 7px 10px;
++  border-radius: inherit;
++  color: inherit;
++  text-decoration: none;
++}
++
++.console-tab button {
++  display: grid;
++  place-items: center;
++  margin-right: 4px;
++  padding: 4px;
++  border: 0;
++  border-radius: 5px;
++  color: inherit;
++  background: transparent;
++  cursor: pointer;
++}
++
++.console-tab:hover,
++.console-tab button:hover {
++  background: var(--console-raised);
++}
++
++.console-tab.is-active {
++  background: var(--console-tint);
++  color: var(--console-accent);
++}
++
++.console-main {
++  max-width: 1680px;
++  margin-inline: auto;
++  padding: 28px clamp(14px, 3vw, 40px) 44px;
++}
++
++.console-page-heading {
++  margin-bottom: 19px;
++}
++
++.console-eyebrow {
++  margin: 0;
++  color: var(--console-accent);
++  font-size: 12px;
++  font-weight: 750;
++  letter-spacing: .09em;
++  text-transform: uppercase;
++  overflow-wrap: anywhere;
++}
++
++.console-page-heading h1,
++.auth-heading h1 {
++  margin: 7px 0 0;
++  font-size: clamp(24px, 3.4vw, 34px);
++  line-height: 1.16;
++  letter-spacing: -.035em;
++  overflow-wrap: anywhere;
++}
++
++.console-section-title {
++  margin: 0;
++  font-size: 16px;
++  font-weight: 720;
++  letter-spacing: -.015em;
++}
++
++.console-banner {
++  background: radial-gradient(ellipse at 88% 18%, #6650bf 0%, transparent 67%), linear-gradient(122deg, #241b55, #38277c);
++  color: #fff;
++}
++
++.console-banner .console-eyebrow {
++  color: #d7cdff;
++}
++
++.workspace-home {
++  display: grid;
++  gap: 22px;
++}
++
++.workspace-banner {
++  position: relative;
++  display: flex;
++  align-items: center;
++  min-height: 214px;
++  box-sizing: border-box;
++  padding: clamp(21px, 4vw, 42px);
++  border-radius: 16px;
++  isolation: isolate;
++  overflow: hidden;
++}
++
++.workspace-banner > div {
++  width: 58%;
++}
++
++.workspace-banner h2 {
++  margin: 9px 0;
++  font-size: clamp(25px, 3.65vw, 44px);
++  line-height: 1.15;
++  letter-spacing: -.035em;
++}
++
++.workspace-banner p:not(.console-eyebrow),
++.auth-brand-detail {
++  margin: 0;
++  color: #ebe5ff;
++  font-size: 14px;
++  line-height: 1.65;
++}
++
++.workspace-art {
++  position: absolute;
++  z-index: -1;
++  width: min(43%, 360px);
++  right: 2%;
++  pointer-events: none;
++}
++
++.workspace-shortcuts {
++  display: grid;
++  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
++  gap: 10px;
++  margin-top: 10px;
++}
++
++.workspace-shortcut {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  padding: 12px;
++  border: 1px solid var(--console-border);
++  border-radius: 12px;
++  background: var(--console-surface);
++  color: var(--console-ink);
++  box-shadow: var(--console-shadow);
++  font-size: 14px;
++  font-weight: 650;
++  text-decoration: none;
++}
++
++.workspace-shortcut:hover {
++  color: var(--console-accent);
++  border-color: var(--console-accent);
++}
++
++.shortcut-icon {
++  display: grid;
++  place-items: center;
++  flex: none;
++  width: 36px;
++  height: 36px;
++  border-radius: 9px;
++  background: var(--console-tint);
++  color: var(--console-accent);
++  font-size: 17px;
++}
++
++.shortcut-arrow {
++  margin-inline-start: auto;
++  color: var(--console-muted);
++}
++
++.workspace-details {
++  display: grid;
++  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
++  gap: 14px;
++}
++
++.workspace-account {
++  display: grid;
++  gap: 11px;
++  margin: 0 0 16px;
++}
++
++.workspace-account dt {
++  margin-bottom: 3px;
++  color: var(--console-muted);
++  font-size: 12px;
++}
++
++.workspace-account dd {
++  margin: 0;
++  font-size: 14px;
++  font-weight: 600;
++  overflow-wrap: anywhere;
++}
++
++.workspace-hello {
++  overflow-wrap: anywhere;
++}
++
++.workspace-hello :where(img, video, iframe) {
++  max-width: 100%;
++}
++
++.workspace-hello pre {
++  overflow: auto;
++}
++
++.console-main .el-card {
++  --el-card-border-radius: 12px;
++  box-shadow: var(--console-shadow);
++}
++
++.console-main :is(.list-query, .list-body, .list-page) {
++  --el-card-padding: 14px;
++}
++
++.list-query .el-form--inline {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 10px 14px;
++}
++
++.list-query .el-form--inline .el-form-item {
++  margin: 0;
++  max-width: 100%;
++}
++
++.list-query .el-form--inline .el-form-item__content {
++  gap: 6px;
++  min-width: 0;
++}
++
++.list-query .el-form--inline .el-form-item__label {
++  width: auto !important;
++  padding-inline-end: 8px;
++}
++
++.list-query .el-button + .el-button {
++  margin-inline-start: 0;
++}
++
++.device-toolbar {
++  display: flex;
++  flex-wrap: wrap;
++  gap: 6px;
++  margin-top: 12px;
++  padding-top: 12px;
++  border-top: 1px solid var(--console-border);
++}
++
++.console-main .el-table {
++  --el-table-header-bg-color: var(--console-raised);
++  --el-table-header-text-color: var(--console-muted);
++  --el-table-row-hover-bg-color: var(--console-raised);
++  border-radius: 8px;
++}
++
++.console-main .table-actions .el-button--primary.is-link {
++  --el-button-text-color: var(--console-accent);
++}
++
++.console-main .table-actions .el-button--danger.is-link {
++  --el-button-text-color: var(--console-danger);
++}
++
++.console-main .el-table th.el-table__cell {
++  font-weight: 700;
++}
++
++.list-page .el-pagination {
++  flex-wrap: wrap;
++  gap: 5px;
++  white-space: normal;
++}
++
++.el-dialog {
++  max-width: calc(100% - 24px);
++  border-radius: 14px;
++}
++
++.auth-page {
++  display: grid;
++  place-items: center;
++  min-height: 100dvh;
++  padding: clamp(14px, 4vw, 48px);
++  box-sizing: border-box;
++  background: radial-gradient(ellipse at 13% 8%, var(--console-tint), transparent 60%), var(--console-canvas);
++}
++
++.auth-frame {
++  display: grid;
++  grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
++  width: min(100%, 930px);
++  min-height: 535px;
++  overflow: hidden;
++  border: 1px solid var(--console-border);
++  border-radius: 21px;
++  background: var(--console-surface);
++  box-shadow: 0 20px 65px #261c5921;
++}
++
++.auth-brand {
++  display: flex;
++  flex-direction: column;
++  justify-content: space-between;
++  gap: 16px;
++  padding: clamp(22px, 4vw, 44px);
++}
++
++.auth-brand-mark {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  font-size: 18px;
++  font-weight: 700;
++}
++
++.auth-art {
++  width: 100%;
++  max-width: 370px;
++  align-self: center;
++}
++
++.auth-brand-title {
++  margin: 8px 0 6px;
++  font-size: clamp(26px, 3.25vw, 38px);
++  line-height: 1.12;
++  font-weight: 750;
++  letter-spacing: -.035em;
++}
++
++.auth-panel {
++  display: grid;
++  align-items: center;
++  padding: clamp(20px, 4vw, 46px);
++}
++
++.auth-heading {
++  margin-bottom: 26px;
++}
++
++.auth-card .el-form-item {
++  margin-bottom: 18px;
++}
++
++.auth-card .el-form-item__label {
++  font-weight: 600;
++}
++
++.auth-card .el-input__wrapper {
++  min-height: 39px;
++  background: var(--console-raised);
++}
++
++.auth-card .auth-actions {
++  margin-bottom: 0;
++}
++
++.auth-actions .el-form-item__content,
++.oidc-options {
++  display: grid;
++  grid-template-columns: minmax(0, 1fr);
++  gap: 8px;
++}
++
++.auth-actions .el-button,
++.oidc-options .el-button {
++  width: 100%;
++  height: auto;
++  min-height: 42px;
++  margin: 0;
++  font-weight: 650;
++  white-space: normal;
++}
++
++.auth-actions .el-button + .el-button {
++  margin: 0;
++}
++
++.oidc-btn > span {
++  gap: 8px;
++  overflow-wrap: anywhere;
++}
++
++.oidc-icon {
++  width: 18px;
++  height: 18px;
++  padding: 2px;
++  border-radius: 4px;
++  background: #fff;
++  object-fit: contain;
++}
++
++.auth-divider {
++  display: flex;
++  align-items: center;
++  gap: 10px;
++  margin: 19px 0 12px;
++  color: var(--console-muted);
++  font-size: 12px;
++}
++
++.auth-divider::before,
++.auth-divider::after {
++  content: '';
++  flex: 1;
++  height: 1px;
++  background: var(--console-border);
++}
++
++.captcha-input .el-input-group__append {
++  padding: 0;
++  overflow: hidden;
++}
++
++.captcha-refresh {
++  padding: 0;
++  border: 0;
++  background: transparent;
++  cursor: pointer;
++}
++
++.auth-detail,
++.auth-note {
++  overflow-wrap: anywhere;
++}
++
++.auth-detail {
++  font-weight: 650;
++}
++
++.auth-note {
++  margin: 14px 0 0;
++  color: var(--console-muted);
++  font-size: 13px;
++  line-height: 1.55;
++}
++
++.captcha-input .captcha {
++  width: clamp(84px, 25vw, 130px);
++  display: block;
++  cursor: pointer;
++}
++
++@media (max-width: 900px) {
++  .workspace-details {
++    grid-template-columns: minmax(0, 1fr);
++  }
++}
++
++@media (max-width: 760px) {
++  .console-layout {
++    grid-template-columns: minmax(0, 1fr);
++  }
++
++  .console-layout > #console-navigation {
++    display: contents;
++  }
++
++  .console-header {
++    min-height: 60px;
++    gap: 8px;
++  }
++
++  .console-header .setting {
++    gap: 6px;
++  }
++
++  .console-account-name {
++    display: none;
++  }
++
++  .console-main {
++    padding-top: 21px;
++  }
++
++  .console-drawer .el-drawer__header {
++    margin: 0;
++    padding-bottom: 12px;
++  }
++
++  .console-drawer .el-drawer__body {
++    padding: 0;
++  }
++
++  .console-drawer .console-brand {
++    min-height: 56px;
++  }
++
++  .workspace-banner {
++    min-height: 170px;
++  }
++
++  .workspace-banner > div {
++    width: 100%;
++  }
++
++  .workspace-art {
++    width: 55%;
++    opacity: .2;
++    right: -12%;
++  }
++
++  .device-query .device-filters {
++    display: grid;
++    grid-template-columns: repeat(2, minmax(0, 1fr));
++    align-items: end;
++  }
++
++  .device-filters .el-form-item {
++    flex-direction: column;
++    align-items: stretch;
++  }
++
++  .device-filters .el-form-item__label {
++    justify-content: flex-start;
++    height: auto;
++    margin-bottom: 4px;
++    line-height: 1.4;
++  }
++
++  .device-filters :is(.el-input, .el-select) {
++    width: 100%;
++  }
++
++  /* Keep wide action columns reachable within the table's own scroll area. */
++  .console-main .el-table :is(.el-table-fixed-column--right, .el-table-fixed-column--left) {
++    position: static !important;
++  }
++
++  .console-main .el-table :is(.el-table-fixed-column--right, .el-table-fixed-column--left)::before,
++  .console-main .el-table :is(.el-table-fixed-column--right, .el-table-fixed-column--left)::after {
++    display: none;
++  }
++}
++
++@media (max-width: 640px) {
++  .auth-frame {
++    grid-template-columns: minmax(0, 1fr);
++    min-height: 0;
++  }
++
++  .auth-brand {
++    gap: 17px;
++  }
++
++  .auth-art,
++  .auth-brand-detail {
++    display: none;
++  }
++
++  .auth-brand-title {
++    font-size: 23px;
++  }
++
++  .auth-heading {
++    margin-bottom: 20px;
++  }
++}
++
++@media (prefers-reduced-motion: reduce) {
++  .console-main .el-fade-in-linear-enter-active,
++  .console-main .el-fade-in-linear-leave-active {
++    transition: none;
++  }
++}
+diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
+index 386bb16..49f6453 100644
+--- a/src/utils/i18n/en.json
++++ b/src/utils/i18n/en.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "Workspace"
++  },
++  "Navigation": {
++    "One": "Navigation"
++  },
++  "Language": {
++    "One": "Language"
++  },
++  "Dark mode": {
++    "One": "Dark mode"
++  },
++  "Remote access": {
++    "One": "Remote access"
++  },
++  "Remote desktop workspace": {
++    "One": "Remote desktop workspace"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Manage devices and address books in one place."
++  },
++  "Quick access": {
++    "One": "Quick access"
++  },
+   "Login": {
+     "One": "Login"
+   },
+diff --git a/src/utils/i18n/es.json b/src/utils/i18n/es.json
+index 973ecb5..6118401 100644
+--- a/src/utils/i18n/es.json
++++ b/src/utils/i18n/es.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "Espacio de trabajo"
++  },
++  "Navigation": {
++    "One": "Navegación"
++  },
++  "Language": {
++    "One": "Idioma"
++  },
++  "Dark mode": {
++    "One": "Modo oscuro"
++  },
++  "Remote access": {
++    "One": "Acceso remoto"
++  },
++  "Remote desktop workspace": {
++    "One": "Espacio de trabajo remoto"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Administra dispositivos y libretas de direcciones en un solo lugar."
++  },
++  "Quick access": {
++    "One": "Acceso rápido"
++  },
+   "Login": {
+     "One": "Iniciar sesión"
+   },
+diff --git a/src/utils/i18n/fr.json b/src/utils/i18n/fr.json
+index 0457716..d07fb8c 100644
+--- a/src/utils/i18n/fr.json
++++ b/src/utils/i18n/fr.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "Espace de travail"
++  },
++  "Navigation": {
++    "One": "Navigation"
++  },
++  "Language": {
++    "One": "Langue"
++  },
++  "Dark mode": {
++    "One": "Mode sombre"
++  },
++  "Remote access": {
++    "One": "Accès à distance"
++  },
++  "Remote desktop workspace": {
++    "One": "Espace de travail distant"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Gérez vos appareils et carnets d’adresses au même endroit."
++  },
++  "Quick access": {
++    "One": "Accès rapide"
++  },
+   "Login": {
+     "One": "Connexion"
+   },
+diff --git a/src/utils/i18n/ko.json b/src/utils/i18n/ko.json
+index ab47d77..32b6a3f 100644
+--- a/src/utils/i18n/ko.json
++++ b/src/utils/i18n/ko.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "작업 공간"
++  },
++  "Navigation": {
++    "One": "탐색 메뉴"
++  },
++  "Language": {
++    "One": "언어"
++  },
++  "Dark mode": {
++    "One": "다크 모드"
++  },
++  "Remote access": {
++    "One": "원격 액세스"
++  },
++  "Remote desktop workspace": {
++    "One": "원격 데스크톱 작업 공간"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "기기와 주소록을 한곳에서 관리하세요."
++  },
++  "Quick access": {
++    "One": "빠른 액세스"
++  },
+   "Login": {
+     "One": "로그인"
+   },
+diff --git a/src/utils/i18n/ru.json b/src/utils/i18n/ru.json
+index b24fcd6..80332e1 100644
+--- a/src/utils/i18n/ru.json
++++ b/src/utils/i18n/ru.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "Рабочее пространство"
++  },
++  "Navigation": {
++    "One": "Навигация"
++  },
++  "Language": {
++    "One": "Язык"
++  },
++  "Dark mode": {
++    "One": "Тёмный режим"
++  },
++  "Remote access": {
++    "One": "Удалённый доступ"
++  },
++  "Remote desktop workspace": {
++    "One": "Рабочее пространство удалённого доступа"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Управляйте устройствами и адресными книгами в одном месте."
++  },
++  "Quick access": {
++    "One": "Быстрый доступ"
++  },
+   "Login": {
+     "One": "Вход"
+   },
+diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
+index 6264d94..8400273 100644
+--- a/src/utils/i18n/zh_CN.json
++++ b/src/utils/i18n/zh_CN.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "工作台"
++  },
++  "Navigation": {
++    "One": "导航菜单"
++  },
++  "Language": {
++    "One": "语言"
++  },
++  "Dark mode": {
++    "One": "深色模式"
++  },
++  "Remote access": {
++    "One": "远程访问"
++  },
++  "Remote desktop workspace": {
++    "One": "远程桌面工作台"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "集中管理设备与地址簿。"
++  },
++  "Quick access": {
++    "One": "快捷入口"
++  },
+   "Login": {
+     "One": "登录"
+   },
+diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
+index f7bd35d..edbbccf 100644
+--- a/src/utils/i18n/zh_TW.json
++++ b/src/utils/i18n/zh_TW.json
+@@ -1,4 +1,28 @@
+ {
++  "Workspace": {
++    "One": "工作台"
++  },
++  "Navigation": {
++    "One": "導覽選單"
++  },
++  "Language": {
++    "One": "語言"
++  },
++  "Dark mode": {
++    "One": "深色模式"
++  },
++  "Remote access": {
++    "One": "遠端存取"
++  },
++  "Remote desktop workspace": {
++    "One": "遠端桌面工作台"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "集中管理裝置與通訊錄。"
++  },
++  "Quick access": {
++    "One": "快速入口"
++  },
+   "Login": {
+     "One": "登入"
+   },
+diff --git a/src/views/login/login.vue b/src/views/login/login.vue
+index f4b104f..4d5bbf8 100644
+--- a/src/views/login/login.vue
++++ b/src/views/login/login.vue
+@@ -1,47 +1,46 @@
+ <template>
+-  <div class="login-container">
+-    <div class="login-card">
+-      <img src="@/assets/logo.png" alt="logo" class="login-logo"/>
+-
+-      <el-form v-if="!disablePwd" label-position="top" class="login-form">
+-        <el-form-item :label="T('Username')">
+-          <el-input v-model="form.username" type="username" class="login-input"></el-input>
+-        </el-form-item>
+-
+-        <el-form-item :label="T('Password')">
+-          <el-input v-model="form.password" type="password" @keyup.enter.native="login" show-password
+-                    class="login-input"></el-input>
+-        </el-form-item>
+-        <el-form-item :label="T('Captcha')" v-if="captchaCode">
+-          <el-input v-model="form.captcha" @keyup.enter.native="login"  class="login-input captcha-input">
+-            <template #append>
+-              <img :src="captchaCode.b64" @click="loadCaptcha" class="captcha" alt="captcha"/>
+-            </template>
+-          </el-input>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button @click="login" type="primary" class="login-button">{{ T('Login') }}</el-button>
+-          <el-button v-if="allowRegister" @click="register" class="login-button">{{ T('Register') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-
+-      <div class="divider" v-if="options.length > 0 && !disablePwd">
+-        <span>{{ T('or login in with') }}</span>
+-      </div>
++  <auth-shell :title="T('Login')">
++    <el-form v-if="!disablePwd" label-position="top" class="login-form" @submit.prevent="login">
++      <el-form-item :label="T('Username')">
++        <el-input v-model="form.username" autocomplete="username" class="login-input"></el-input>
++      </el-form-item>
++
++      <el-form-item :label="T('Password')">
++        <el-input v-model="form.password" type="password" autocomplete="current-password" show-password
++                  class="login-input"></el-input>
++      </el-form-item>
++      <el-form-item :label="T('Captcha')" v-if="captchaCode">
++        <el-input v-model="form.captcha" class="login-input captcha-input">
++          <template #append>
++            <button type="button" class="captcha-refresh" :aria-label="T('Refresh') + ' ' + T('Captcha')" @click="loadCaptcha">
++              <img :src="captchaCode.b64" class="captcha" :alt="T('Captcha')"/>
++            </button>
++          </template>
++        </el-input>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button native-type="submit" type="primary" class="login-button">{{ T('Login') }}</el-button>
++        <el-button v-if="allowRegister" @click="register" class="login-button">{{ T('Register') }}</el-button>
++      </el-form-item>
++    </el-form>
++
++    <div class="auth-divider" v-if="options.length > 0 && !disablePwd">
++      <span>{{ T('or login in with') }}</span>
++    </div>
+
+-      <div class="oidc-options">
+-        <div v-for="(option, index) in options" :key="index" class="oidc-option">
+-          <el-button @click="handleOIDCLogin(option.name)" class="oidc-btn">
+-            <img :src="getProviderImage(option.name)" alt="provider" class="oidc-icon"/>
+-            <span>{{ T(option.name) }}</span>
+-          </el-button>
+-        </div>
++    <div class="oidc-options">
++      <div v-for="option in options" :key="option.name" class="oidc-option">
++        <el-button @click="handleOIDCLogin(option.name)" class="oidc-btn">
++          <img :src="getProviderImage(option.name)" alt="" class="oidc-icon"/>
++          <span>{{ T(option.name) }}</span>
++        </el-button>
+       </div>
+     </div>
+-  </div>
++  </auth-shell>
+ </template>
+
+ <script setup>
++  import AuthShell from '@/components/auth-shell.vue'
+   import { reactive, onMounted, ref } from 'vue'
+   import { useUserStore } from '@/store/user'
+   import { ElMessage } from 'element-plus'
+@@ -167,131 +166,3 @@
+     router.push('/register')
+   }
+ </script>
+-
+-<style scoped lang="scss">
+-.login-container {
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding: 20px;
+-  box-sizing: border-box;
+-}
+-
+-.login-card {
+-  width: 360px;
+-  background-color: #283342;
+-  padding: 40px;
+-  border-radius: 8px;
+-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+-  text-align: center;
+-}
+-
+-h1 {
+-  margin-bottom: 20px;
+-  font-size: 24px;
+-  font-weight: bold;
+-}
+-
+-.login-form {
+-  margin-bottom: 20px;
+-}
+-
+-.login-input {
+-  width: 100%;
+-  .captcha{
+-    cursor: pointer;
+-    width: 150px;
+-  }
+-}
+-.captcha-input{
+-  :deep(.el-input-group__append) {
+-    border-radius: 5px;
+-    padding: 0;
+-    overflow: hidden;
+-  }
+-}
+-
+-.login-button {
+-  width: 100%;
+-  height: 40px;
+-  margin-bottom: 20px;
+-  margin-left: 0;
+-}
+-
+-.divider {
+-  display: flex;
+-  align-items: center;
+-  margin: 20px 0;
+-  font-size: 14px;
+-  color: #888;
+-
+-  &::before,
+-  &::after {
+-    content: '';
+-    flex: 1;
+-    height: 1px;
+-    background-color: #ddd;
+-  }
+-
+-  &::before {
+-    margin-right: 10px;
+-  }
+-
+-  &::after {
+-    margin-left: 10px;
+-  }
+-}
+-
+-.oidc-options {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 10px;
+-}
+-
+-.oidc-btn {
+-  display: flex;
+-  align-items: center;
+-  justify-content: center;
+-  gap: 10px;
+-  width: 100%;
+-  height: 50px;
+-  background-color: white;
+-  border: 1px solid #ddd;
+-  border-radius: 4px;
+-  color: black;
+-  font-size: 14px;
+-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+-}
+-
+-.oidc-icon {
+-  width: 24px;
+-  height: 24px;
+-  margin-right: 10px;
+-}
+-
+-.login-logo {
+-  width: 80px;
+-  height: 80px;
+-  margin: 0 auto 20px;
+-  display: block;
+-}
+-
+-.el-form-item {
+-  ::v-deep(.el-form-item__label) {
+-    color: #fff;
+-  }
+-
+-  .el-input {
+-    ::v-deep(.el-input__wrapper) {
+-      border: 1px solid rgba(255, 255, 255, 0.1);
+-      background: transparent;
+-    }
+-
+-    ::v-deep(input) {
+-      color: #fff;
+-    }
+-  }
+-}
+-</style>
+\ No newline at end of file
+diff --git a/src/views/my/info.vue b/src/views/my/info.vue
+index 8d4dc53..991821c 100644
+--- a/src/views/my/info.vue
++++ b/src/views/my/info.vue
+@@ -1,36 +1,67 @@
+ <template>
+-  <div>
+-    <el-card :title="T('Userinfo')" shadow="hover">
+-      <el-form class="info-form" ref="form" label-width="120px" label-suffix="：">
+-        <el-form-item :label="T('Username')">
+-          <div>{{ userStore.username }}</div>
+-        </el-form-item>
+-        <el-form-item :label="T('Email')">
+-          <div>{{ userStore.email }}</div>
+-        </el-form-item>
+-        <el-form-item :label="T('Password')" prop="password">
+-          <el-button type="danger" @click="showChangePwd">{{ T('ChangePassword') }}</el-button>
+-        </el-form-item>
+-        <el-form-item label="OIDC">
+-          <el-table :data="oidcData" border fit>
+-            <el-table-column :label="T('IdP')" prop="op" align="center"></el-table-column>
+-            <el-table-column :label="T('Status')" prop="status" align="center">
+-              <template #default="{ row }">
+-                <el-tag v-if="row.status === 1" type="success">{{ T('HasBind') }}</el-tag>
+-                <el-tag v-else type="danger">{{ T('NoBind') }}</el-tag>
+-              </template>
+-            </el-table-column>
+-            <el-table-column :label="T('Actions')" align="center" width="200">
+-              <template #default="{ row }">
+-                <el-button v-if="row.status === 1" type="danger" size="small" @click="toUnBind(row)">{{ T('UnBind') }}</el-button>
+-                <el-button v-else type="success" size="small" @click="toBind(row)">{{ T('ToBind') }}</el-button>
+-              </template>
+-            </el-table-column>
+-          </el-table>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card shadow="hover" style="margin-top: 20px">
++  <div class="workspace-home">
++    <section class="console-banner workspace-banner">
++      <div>
++        <p class="console-eyebrow">{{ T('Remote access') }}</p>
++        <h2>{{ T('Remote desktop workspace') }}</h2>
++        <p>{{ T('Manage devices and address books in one place.') }}</p>
++      </div>
++      <connection-art class="workspace-art"/>
++    </section>
++
++    <section v-if="shortcuts.length">
++      <h2 class="console-section-title">{{ T('Quick access') }}</h2>
++      <div class="workspace-shortcuts">
++        <router-link v-for="item in shortcuts" :key="item.name" :to="{ name: item.name }" class="workspace-shortcut">
++          <span class="shortcut-icon">
++            <el-icon aria-hidden="true"><component :is="'el-icon-' + item.meta.icon"/></el-icon>
++          </span>
++          <span>{{ T(item.meta.title) }}</span>
++          <el-icon class="shortcut-arrow" aria-hidden="true"><el-icon-arrow-right/></el-icon>
++        </router-link>
++      </div>
++    </section>
++
++    <div class="workspace-details">
++      <el-card shadow="never">
++        <template #header>
++          <h2 class="console-section-title">{{ T('Userinfo') }}</h2>
++        </template>
++        <dl class="workspace-account">
++          <div>
++            <dt>{{ T('Username') }}</dt>
++            <dd>{{ userStore.username }}</dd>
++          </div>
++          <div>
++            <dt>{{ T('Email') }}</dt>
++            <dd>{{ userStore.email || '—' }}</dd>
++          </div>
++        </dl>
++        <el-button @click="showChangePwd">{{ T('ChangePassword') }}</el-button>
++      </el-card>
++      <el-card shadow="never">
++        <template #header>
++          <h2 class="console-section-title">OIDC</h2>
++        </template>
++        <el-table :data="oidcData" fit>
++          <el-table-column :label="T('IdP')" prop="op" min-width="74"/>
++          <el-table-column :label="T('Status')" prop="status" min-width="95">
++            <template #default="{ row }">
++              <el-tag v-if="row.status === 1" type="success">{{ T('HasBind') }}</el-tag>
++              <el-tag v-else type="info">{{ T('NoBind') }}</el-tag>
++            </template>
++          </el-table-column>
++          <el-table-column :label="T('Actions')" min-width="104">
++            <template #default="{ row }">
++              <el-button v-if="row.status === 1" type="danger" plain size="small" @click="toUnBind(row)">{{ T('UnBind') }}</el-button>
++              <el-button v-else type="primary" plain size="small" @click="toBind(row)">{{ T('ToBind') }}</el-button>
++            </template>
++          </el-table-column>
++        </el-table>
++      </el-card>
++    </div>
++
++    <el-card v-if="html" shadow="never" class="workspace-hello">
+       <div v-html="html"></div>
+     </el-card>
+     <changePwdDialog v-model:visible="changePwdVisible"></changePwdDialog>
+@@ -38,9 +69,11 @@
+ </template>
+
+ <script setup>
++  import ConnectionArt from '@/components/connection-art.vue'
+   import changePwdDialog from '@/components/changePwdDialog.vue'
+   import { computed, ref } from 'vue'
+   import { useUserStore } from '@/store/user'
++  import { useRouteStore } from '@/store/router'
+   import { useAppStore } from '@/store/app'
+   import { bind, unbind } from '@/api/oauth'
+   import { myOauth } from '@/api/user'
+@@ -50,6 +83,13 @@
+
+   const appStore = useAppStore()
+   const userStore = useUserStore()
++  const routeStore = useRouteStore()
++  const shortcuts = computed(() => {
++    const routes = routeStore.routes.flatMap(route => route.children || [])
++    return ['MyPeer', 'MyAddressBookList', 'Peer', 'UserList']
++      .map(name => routes.find(route => route.name === name && !route.meta?.hide))
++      .filter(Boolean)
++  })
+   const changePwdVisible = ref(false)
+   const showChangePwd = () => {
+     changePwdVisible.value = true
+@@ -89,11 +129,3 @@
+   const html = computed(_ => marked(appStore.setting.hello||''))
+
+ </script>
+-
+-<style scoped lang="scss">
+-.info-form {
+-  width: 600px;
+-  margin: 0 auto;
+-
+-}
+-</style>
+diff --git a/src/views/oauth/bind.vue b/src/views/oauth/bind.vue
+index b87aba0..e438f35 100644
+--- a/src/views/oauth/bind.vue
++++ b/src/views/oauth/bind.vue
+@@ -1,27 +1,25 @@
+ <template>
+-  <div class="oauth">
+-    <el-card class="card">
+-      <h2>{{ T('OauthBinding') }}</h2>
+-      <el-form class="info" label-width="100px">
+-        <el-form-item :label="T('Op')">
+-          <div class="impt">{{ oauthInfo.op }}</div>
+-        </el-form-item>
+-        <el-form-item :label="T('ThirdName')">
+-          <div class="impt">{{ oauthInfo.third_name }}</div>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" v-if="!resStatus" type="success" size="large" @click="toConfirm">{{ T('Bind') }}</el-button>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" size="large" @click="out">{{ T('Close') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-      {{ T('OauthCloseNote') }}
+-    </el-card>
+-  </div>
++  <auth-shell :title="T('OauthBinding')">
++    <el-form label-position="top">
++      <el-form-item :label="T('Op')">
++        <div class="auth-detail">{{ oauthInfo.op }}</div>
++      </el-form-item>
++      <el-form-item :label="T('ThirdName')">
++        <div class="auth-detail">{{ oauthInfo.third_name }}</div>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button v-if="!resStatus" type="primary" size="large" @click="toConfirm">{{ T('Bind') }}</el-button>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button size="large" @click="out">{{ T('Close') }}</el-button>
++      </el-form-item>
++    </el-form>
++    <p class="auth-note">{{ T('OauthCloseNote') }}</p>
++  </auth-shell>
+ </template>
+
+ <script setup>
++  import AuthShell from '@/components/auth-shell.vue'
+   import { ref, onMounted } from 'vue'
+   import { info, confirm, bindConfirm } from '@/api/oauth'
+   import { useRoute, useRouter } from 'vue-router'
+@@ -66,37 +64,3 @@
+     window.close()
+   }
+ </script>
+-
+-<style scoped lang="scss">
+-.oauth {
+-  width: 100vw;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding-top: 25vh;
+-  box-sizing: border-box;
+-
+-  .card {
+-    max-width: 500px;
+-    background-color: #283342;
+-    color: #fff;
+-    border: none;
+-    margin: 0 auto;
+-    text-align: center;
+-
+-    .info {
+-      display: block;
+-      line-height: 30px;
+-      margin-bottom: 50px;
+-
+-      ::v-deep(.el-form-item__label) {
+-        color: #fff;
+-      }
+-    }
+-
+-    .impt {
+-      font-weight: bold;
+-      font-size: 20px;
+-    }
+-  }
+-}
+-</style>
+diff --git a/src/views/oauth/login.vue b/src/views/oauth/login.vue
+index dd570dc..2542903 100644
+--- a/src/views/oauth/login.vue
++++ b/src/views/oauth/login.vue
+@@ -1,27 +1,25 @@
+ <template>
+-  <div class="oauth">
+-    <el-card class="card">
+-      <h2>{{ T('OauthLogining') }}</h2>
+-      <el-form class="info" label-width="100px">
+-        <el-form-item :label="T('Device')">
+-          <div class="impt">{{ oauthInfo.device_name }}</div>
+-        </el-form-item>
+-        <el-form-item label="ID">
+-          <div class="impt">{{ oauthInfo.id }}</div>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" v-if="!resStatus" type="success" size="large" @click="toConfirm">{{ T('ConfirmOauth') }}</el-button>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" size="large" @click="out">{{ T('Close') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-      {{ T('OauthCloseNote') }}
+-    </el-card>
+-  </div>
++  <auth-shell :title="T('OauthLogining')">
++    <el-form label-position="top">
++      <el-form-item :label="T('Device')">
++        <div class="auth-detail">{{ oauthInfo.device_name }}</div>
++      </el-form-item>
++      <el-form-item label="ID">
++        <div class="auth-detail">{{ oauthInfo.id }}</div>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button v-if="!resStatus" type="primary" size="large" @click="toConfirm">{{ T('ConfirmOauth') }}</el-button>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button size="large" @click="out">{{ T('Close') }}</el-button>
++      </el-form-item>
++    </el-form>
++    <p class="auth-note">{{ T('OauthCloseNote') }}</p>
++  </auth-shell>
+ </template>
+
+ <script setup>
++  import AuthShell from '@/components/auth-shell.vue'
+   import { ref, onMounted } from 'vue'
+   import { info, confirm } from '@/api/oauth'
+   import { useRoute, useRouter } from 'vue-router'
+@@ -60,37 +58,3 @@
+   }
+
+ </script>
+-
+-<style scoped lang="scss">
+-.oauth {
+-  width: 100vw;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding-top: 25vh;
+-  box-sizing: border-box;
+-
+-  .card {
+-    max-width: 500px;
+-    background-color: #283342;
+-    color: #fff;
+-    border: none;
+-    margin: 0 auto;
+-    text-align: center;
+-
+-    .info {
+-      display: block;
+-      line-height: 30px;
+-      margin-bottom: 50px;
+-
+-      ::v-deep(.el-form-item__label) {
+-        color: #fff;
+-      }
+-    }
+-
+-    .impt {
+-      font-weight: bold;
+-      font-size: 20px;
+-    }
+-  }
+-}
+-</style>
+diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
+index fd232ac..7f295b8 100644
+--- a/src/views/peer/index.vue
++++ b/src/views/peer/index.vue
+@@ -1,14 +1,14 @@
+ <template>
+   <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="60px">
++    <el-card class="list-query device-query" shadow="never">
++      <el-form class="device-filters" inline>
+         <el-form-item label="ID">
+           <el-input v-model="listQuery.id" clearable/>
+         </el-form-item>
+         <el-form-item :label="T('Hostname')">
+           <el-input v-model="listQuery.hostname" clearable/>
+         </el-form-item>
+-        <el-form-item :label="T('LastOnlineTime')" label-width="100px">
++        <el-form-item :label="T('LastOnlineTime')">
+           <el-select v-model="listQuery.time_ago" clearable>
+             <el-option
+                 v-for="item in timeFilters"
+@@ -26,40 +26,42 @@
+           <el-input v-model="listQuery.ip" clearable/>
+         </el-form-item>
+         <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toAdd">{{ T('Add') }}</el-button>
+-          <el-button type="success" @click="toExport">{{ T('Export') }}</el-button>
+-          <el-popover :visible="showImport" placement="bottom" :width="600">
+-            <el-upload
+-                class="upload-demo"
+-                drag
+-                accept=".csv"
+-                :before-upload="parseCsv"
+-            >
+-              <el-icon class="el-icon--upload">
+-                <upload-filled/>
+-              </el-icon>
+-              <div class="el-upload__text">
+-                {{ T('Drop file here or click to upload') }}
+-              </div>
+-              <template #tip>
+-                <div class="el-upload__tip">
+-                  {{ T('Please upload csv file') }} <br>
+-                  {{ T('Columns') }}: <span style="font-weight: bold;font-size: 15px">id,cpu,hostname,memory,os,username,uuid,version,group_id</span>
+-                  <br>
+-                  <span>{{ T('You can reference export file') }}</span>
+-                </div>
+-              </template>
+-            </el-upload>
+-            <el-button @click="showImport=false" type="primary">{{ T('Cancel') }}</el-button>
+-            <template #reference>
+-              <el-button @click="showImport=true" type="danger" :icon="ArrowDown">{{ T('Import') }}</el-button>
+-            </template>
+-          </el-popover>
+-          <el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
+-          <el-button type="primary" @click="toBatchAddToAB">{{ T('BatchAddToAB') }}</el-button>
++          <el-button @click="handlerQuery">{{ T('Filter') }}</el-button>
+         </el-form-item>
+       </el-form>
++      <div class="device-toolbar">
++        <el-button type="primary" @click="toAdd">{{ T('Add') }}</el-button>
++        <el-button @click="toExport">{{ T('Export') }}</el-button>
++        <el-popover :visible="showImport" placement="bottom" width="min(600px, calc(100vw - 24px))">
++          <el-upload
++              class="upload-demo"
++              drag
++              accept=".csv"
++              :before-upload="parseCsv"
++          >
++            <el-icon class="el-icon--upload">
++              <upload-filled/>
++            </el-icon>
++            <div class="el-upload__text">
++              {{ T('Drop file here or click to upload') }}
++            </div>
++            <template #tip>
++              <div class="el-upload__tip">
++                {{ T('Please upload csv file') }} <br>
++                {{ T('Columns') }}: <strong style="overflow-wrap: anywhere">id,cpu,hostname,memory,os,username,uuid,version,group_id</strong>
++                <br>
++                <span>{{ T('You can reference export file') }}</span>
++              </div>
++            </template>
++          </el-upload>
++          <el-button @click="showImport=false" type="primary">{{ T('Cancel') }}</el-button>
++          <template #reference>
++            <el-button @click="showImport=true" :icon="ArrowDown">{{ T('Import') }}</el-button>
++          </template>
++        </el-popover>
++        <el-button type="danger" plain @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
++        <el-button type="primary" plain @click="toBatchAddToAB">{{ T('BatchAddToAB') }}</el-button>
++      </div>
+     </el-card>
+     <el-card class="list-body" shadow="hover">
+       <div style="text-align: right; margin-bottom: 10px">
+@@ -100,13 +102,13 @@
+           <el-table-column v-if="c.name==='updated_at'" prop="updated_at" :label="T('UpdatedAt')" align="center" width="150"/>
+         </template>
+
+-        <el-table-column :label="T('Actions')" align="center" width="500" class-name="table-actions" fixed="right">
++        <el-table-column :label="T('Actions')" align="center" width="360" class-name="table-actions" fixed="right">
+           <template #default="{row}">
+-            <el-button type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
+-            <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
+-            <el-button type="primary" @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
+-            <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button type="primary" link @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
++            <el-button v-if="appStore.setting.appConfig.web_client" type="primary" link @click="toWebClientLink(row)">Web Client</el-button>
++            <el-button type="primary" link @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
++            <el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button>
++            <el-button type="danger" link @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+         </el-table-column>
+       </el-table>
+diff --git a/src/views/register/index.vue b/src/views/register/index.vue
+index 5620feb..fe60565 100644
+--- a/src/views/register/index.vue
++++ b/src/views/register/index.vue
+@@ -1,34 +1,32 @@
+ <template>
+-  <div class="login-container">
+-    <div class="login-card">
+-      <img src="@/assets/logo.png" alt="logo" class="login-logo"/>
+-      <el-form ref="f" :model="form" label-position="top" class="login-form" :rules="rules">
+-        <el-form-item :label="T('Username')" prop="username">
+-          <el-input v-model="form.username" class="login-input"></el-input>
+-        </el-form-item>
++  <auth-shell :title="T('Register')">
++    <el-form ref="f" :model="form" label-position="top" class="login-form" :rules="rules" @submit.prevent="submit">
++      <el-form-item :label="T('Username')" prop="username">
++        <el-input v-model="form.username" autocomplete="username" class="login-input"></el-input>
++      </el-form-item>
+
+-        <el-form-item :label="T('Email')" prop="email">
+-          <el-input v-model="form.email" class="login-input"></el-input>
+-        </el-form-item>
++      <el-form-item :label="T('Email')" prop="email">
++        <el-input v-model="form.email" autocomplete="email" class="login-input"></el-input>
++      </el-form-item>
+
+-        <el-form-item :label="T('Password')" prop="password">
+-          <el-input v-model="form.password" type="password" show-password
+-                    class="login-input"></el-input>
+-        </el-form-item>
+-        <el-form-item :label="T('ConfirmPassword')" prop="confirm_password">
+-          <el-input v-model="form.confirm_password" type="password" @keyup.enter.native="submit" show-password
+-                    class="login-input"></el-input>
+-        </el-form-item>
+-        <el-form-item label="">
+-          <el-button @click="submit" class="login-button" type="success">{{ T('Submit') }}</el-button>
+-          <el-button @click="toLogin" class="login-button">{{ T('ToLogin') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </div>
+-  </div>
++      <el-form-item :label="T('Password')" prop="password">
++        <el-input v-model="form.password" type="password" autocomplete="new-password" show-password
++                  class="login-input"></el-input>
++      </el-form-item>
++      <el-form-item :label="T('ConfirmPassword')" prop="confirm_password">
++        <el-input v-model="form.confirm_password" type="password" autocomplete="new-password" show-password
++                  class="login-input"></el-input>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button native-type="submit" class="login-button" type="primary">{{ T('Submit') }}</el-button>
++        <el-button @click="toLogin" class="login-button">{{ T('ToLogin') }}</el-button>
++      </el-form-item>
++    </el-form>
++  </auth-shell>
+ </template>
+
+ <script setup>
++  import AuthShell from '@/components/auth-shell.vue'
+   import { reactive, ref } from 'vue'
+   import { ElMessage } from 'element-plus'
+   import { T } from '@/utils/i18n'
+@@ -88,70 +86,3 @@
+
+   }
+ </script>
+-
+-<style scoped lang="scss">
+-.login-container {
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding: 20px;
+-  box-sizing: border-box;
+-}
+-
+-.login-card {
+-  width: 360px;
+-  background-color: #283342;
+-  padding: 40px;
+-  border-radius: 8px;
+-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+-  text-align: center;
+-}
+-
+-h1 {
+-  margin-bottom: 20px;
+-  font-size: 24px;
+-  font-weight: bold;
+-}
+-
+-.login-form {
+-  margin-bottom: 20px;
+-}
+-
+-.login-input {
+-  width: 100%;
+-}
+-
+-.login-button {
+-  width: 100%;
+-  height: 40px;
+-  margin-bottom: 20px;
+-  margin-top: 20px;
+-  margin-left: 0;
+-}
+-
+-.login-logo {
+-  width: 80px;
+-  height: 80px;
+-  margin: 0 auto 20px;
+-  display: block;
+-}
+-
+-.el-form-item {
+-  ::v-deep(.el-form-item__label) {
+-    color: #fff;
+-  }
+-
+-  .el-input {
+-    ::v-deep(.el-input__wrapper) {
+-      border: 1px solid rgba(255, 255, 255, 0.1);
+-      background: transparent;
+-    }
+-
+-    ::v-deep(input) {
+-      color: #fff;
+-    }
+-  }
+-}
+-</style>

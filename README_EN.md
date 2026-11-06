@@ -256,8 +256,9 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
    mkdir -p admin
    git clone https://github.com/lejianwen/rustdesk-api-web
    cd rustdesk-api-web
-   git apply ../../patches/rustdesk-api-web-logout.patch
-   npm install
+   git checkout --detach 3998c2a9213fcd047252776d0f0db33e6717026c
+   git apply ../../patches/rustdesk-api-web-logout.patch ../../patches/rustdesk-api-web-theme.patch
+   npm ci
    npm run build
    cp -ar dist/* ../admin/
    ```

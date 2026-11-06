@@ -56,7 +56,7 @@ jobs:
         with:
           repository: lejianwen/rustdesk-api-web
           path: rustdesk-api-web
-          ref: master
+          ref: 3998c2a9213fcd047252776d0f0db33e6717026c
 
       - name: Set up Go environment
         uses: actions/setup-go@v4
@@ -71,8 +71,8 @@ jobs:
       - name: build rustdesk-api-web
         working-directory: rustdesk-api-web
         run: |
-          git apply ../patches/rustdesk-api-web-logout.patch
-          npm install
+          git apply ../patches/rustdesk-api-web-logout.patch ../patches/rustdesk-api-web-theme.patch
+          npm ci
           npm run build
           mkdir -p ../resources/admin/
           cp -ar dist/* ../resources/admin/

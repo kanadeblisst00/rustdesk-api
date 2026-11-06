@@ -43,17 +43,19 @@ RUN if [ "$COUNTRY" = "CN" ] ; then \
     apk update && apk add --no-cache git
 
 ARG FRONTEND_GIT_REPO=https://github.com/lejianwen/rustdesk-api-web.git
-ARG FRONTEND_GIT_BRANCH=master
-# Clone the frontend repository
-
-RUN git clone -b $FRONTEND_GIT_BRANCH $FRONTEND_GIT_REPO .
+ARG FRONTEND_GIT_BRANCH=3998c2a9213fcd047252776d0f0db33e6717026c
+COPY patches/rustdesk-api-web-logout.patch patches/rustdesk-api-web-theme.patch /tmp/frontend-patches/
+RUN git init && \
+    git fetch --depth=1 "$FRONTEND_GIT_REPO" "$FRONTEND_GIT_BRANCH" && \
+    git checkout --detach FETCH_HEAD && \
+    git apply /tmp/frontend-patches/rustdesk-api-web-logout.patch /tmp/frontend-patches/rustdesk-api-web-theme.patch
 
 # Install required tools without caching index to minimize image size
 RUN if [ "$COUNTRY" = "CN" ] ; then \
         echo "It is in China, updating NPM_CONFIG_REGISTRY"; \
         export NPM_CONFIG_REGISTRY="https://mirrors.huaweicloud.com/repository/npm/"; \
     fi && \
-    npm install && npm run build
+    npm ci && npm run build
 
 
 # Stage 2: Final Image
