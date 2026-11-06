@@ -7,7 +7,7 @@ import (
 )
 
 func TestFileSet(t *testing.T) {
-	fc := NewFileCache()
+	fc := testFileCache(t)
 	err := fc.Set("123", "ddd", 0)
 	if err != nil {
 		fmt.Println(err.Error())
@@ -16,7 +16,10 @@ func TestFileSet(t *testing.T) {
 }
 
 func TestFileGet(t *testing.T) {
-	fc := NewFileCache()
+	fc := testFileCache(t)
+	if err := fc.Set("123", "ddd", 0); err != nil {
+		t.Fatal(err)
+	}
 	res := ""
 	err := fc.Get("123", &res)
 	if err != nil {
@@ -26,7 +29,7 @@ func TestFileGet(t *testing.T) {
 	fmt.Println("res", res)
 }
 func TestFileSetGet(t *testing.T) {
-	fc := NewFileCache()
+	fc := testFileCache(t)
 	err := fc.Set("key1", "ddd", 0)
 	res := ""
 	err = fc.Get("key1", &res)
@@ -37,7 +40,7 @@ func TestFileSetGet(t *testing.T) {
 	fmt.Println("res", res)
 }
 func TestFileGetJson(t *testing.T) {
-	fc := NewFileCache()
+	fc := testFileCache(t)
 	old := &r{
 		A: "a", B: "b",
 	}
@@ -50,7 +53,7 @@ func TestFileGetJson(t *testing.T) {
 	}
 }
 func TestFileSetGetJson(t *testing.T) {
-	fc := NewFileCache()
+	fc := testFileCache(t)
 
 	old_rr := &rr{AA: "aa", BB: "bb"}
 	old := &r{
@@ -77,7 +80,7 @@ func TestFileSetGetJson(t *testing.T) {
 }
 
 func BenchmarkSet(b *testing.B) {
-	fc := NewFileCache()
+	fc := testFileCache(b)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		fc.Set("123", "{dsv}", 1000)
@@ -85,7 +88,7 @@ func BenchmarkSet(b *testing.B) {
 }
 
 func BenchmarkGet(b *testing.B) {
-	fc := NewFileCache()
+	fc := testFileCache(b)
 	b.ResetTimer()
 	v := ""
 	for i := 0; i < b.N; i++ {

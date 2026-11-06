@@ -105,21 +105,19 @@ func (m *MemoryCache) Set(key string, value interface{}, exp int) error {
 	if m.maxBytes != 0 && m.maxBytes < keyBytes+valueBytes {
 		return errors.New("exceed maxBytes")
 	}
-	m.usedBytes += keyBytes + valueBytes
-	if m.maxBytes != 0 && m.usedBytes > m.maxBytes {
-		m.RemoveOldest()
-	}
 	if exp <= 0 {
 		exp = MaxTimeOut
 	}
 	expiration := time.Now().Add(time.Duration(exp) * time.Second).UnixNano()
 	item, exists := m.data[key]
 	if exists {
+		m.usedBytes += valueBytes - int64(len(item.Value))
 		item.Value = v
 		item.Expiration = expiration
 		heap.Fix(&m.pq, item.Index)
 		m.ll.MoveToBack(item.ListEle)
 	} else {
+		m.usedBytes += keyBytes + valueBytes
 		ele := m.ll.PushBack(key)
 		item = &CacheItem{
 			Key:        key,
@@ -131,13 +129,24 @@ func (m *MemoryCache) Set(key string, value interface{}, exp int) error {
 		heap.Push(&m.pq, item)
 	}
 
+	m.removeOldest()
 	return nil
 }
 
 func (m *MemoryCache) RemoveOldest() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.removeOldest()
+}
+
+func (m *MemoryCache) removeOldest() {
 	for m.maxBytes != 0 && m.usedBytes > m.maxBytes {
 		elem := m.ll.Front()
-		if elem != nil {
+		if elem == nil {
+			m.usedBytes = 0
+			break
+		}
+		{
 			key := elem.Value.(string)
 			item := m.data[key]
 			m.deleteItem(item)

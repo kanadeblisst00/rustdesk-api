@@ -2,7 +2,6 @@ package cache
 
 import (
 	"fmt"
-	"github.com/go-redis/redis/v8"
 	"reflect"
 	"testing"
 )
@@ -38,7 +37,7 @@ func TestSimpleCache(t *testing.T) {
 }
 
 func TestFileCacheSet(t *testing.T) {
-	fc := New("file")
+	fc := testFileCache(t)
 	err := fc.Set("123", "ddd", 0)
 	if err != nil {
 		fmt.Println(err.Error())
@@ -47,7 +46,7 @@ func TestFileCacheSet(t *testing.T) {
 }
 
 func TestFileCacheGet(t *testing.T) {
-	fc := New("file")
+	fc := testFileCache(t)
 	err := fc.Set("123", "45156", 300)
 	if err != nil {
 		t.Fatalf("写入失败")
@@ -61,12 +60,8 @@ func TestFileCacheGet(t *testing.T) {
 }
 
 func TestRedisCacheSet(t *testing.T) {
-	rc := NewRedis(&redis.Options{
-		Addr:     "192.168.1.168:6379",
-		Password: "", // no password set
-		DB:       0,  // use default DB
-	})
-	err := rc.Set("123", "ddd", 0)
+	rc, key := testRedis(t)
+	err := rc.Set(key, "ddd", 0)
 	if err != nil {
 		fmt.Println(err.Error())
 		t.Fatalf("写入失败")
@@ -74,17 +69,13 @@ func TestRedisCacheSet(t *testing.T) {
 }
 
 func TestRedisCacheGet(t *testing.T) {
-	rc := NewRedis(&redis.Options{
-		Addr:     "192.168.1.168:6379",
-		Password: "", // no password set
-		DB:       0,  // use default DB
-	})
-	err := rc.Set("123", "451156", 300)
+	rc, key := testRedis(t)
+	err := rc.Set(key, "451156", 300)
 	if err != nil {
 		t.Fatalf("写入失败")
 	}
 	res := ""
-	err = rc.Get("123", &res)
+	err = rc.Get(key, &res)
 	if err != nil {
 		t.Fatalf("读取失败")
 	}
