@@ -5306,6 +5306,15 @@ diff --git a/src/views/my/info.vue b/src/views/my/info.vue
    const changePwdVisible = ref(false)
    const showChangePwd = () => {
      changePwdVisible.value = true
+@@ -58,7 +48,7 @@
+   const getMyOauth = async () => {
+     const res = await myOauth().catch(_ => false)
+     if (res) {
+-      oidcData.value = res.data
++      oidcData.value = Array.isArray(res.data) ? res.data : []
+     }
+ 
+   }
 @@ -89,11 +79,3 @@
    const html = computed(_ => marked(appStore.setting.hello||''))
  
