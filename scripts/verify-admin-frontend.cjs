@@ -38,7 +38,7 @@ async function main() {
   for (const relative of ['views/peer/index.vue','views/my/peer/index.vue']) {
     const source = fs.readFileSync(path.join(root, 'src', relative),'utf8')
     assert(source.includes('toggleRowSelection(row,value)'), 'Cards must share the table selection model')
-    for (const action of ['connectByClient(row.id)','toWebClientLink(row)','toAddressBook(row)']) assert(source.includes(action), `Missing device action: ${action}`)
+    for (const action of ['tag="a" :href="desktopClientHref(row.id)"','tag="a" :href="webClientHref(row)" target="_blank" rel="noopener"','toAddressBook(row)']) assert(source.includes(action), `Missing device action: ${action}`)
   }
   const auth = fs.readFileSync(path.join(root,'src/layout/components/setting/index.vue'),'utf8')
   assert(auth.indexOf("url: '/logout'") < auth.indexOf('userStore.logout()'), 'Server revocation must precede local logout')

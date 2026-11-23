@@ -63,7 +63,7 @@ diff --git a/src/layout/components/setting/index.vue b/src/layout/components/set
        >
          <template #active-action>
            <el-icon>
-@@ -17,30 +17,27 @@
+@@ -17,34 +17,38 @@
          </template>
        </el-switch>
      </div>
@@ -104,7 +104,27 @@ diff --git a/src/layout/components/setting/index.vue b/src/layout/components/set
  
        <template #dropdown>
          <el-dropdown-menu>
-@@ -83,34 +80,4 @@
+-          <el-dropdown-item @click="showChangePwd">{{ T('ChangePassword') }}</el-dropdown-item>
++          <el-dropdown-item disabled>{{ T('Desktop client') }}</el-dropdown-item>
++          <el-dropdown-item @click="selectDesktopClient('rustdesk')">
++            <span aria-hidden="true">{{ desktopClient === 'rustdesk' ? '✓ ' : '' }}</span>RustDesk
++          </el-dropdown-item>
++          <el-dropdown-item @click="selectDesktopClient('rustdeskmcp')">
++            <span aria-hidden="true">{{ desktopClient === 'rustdeskmcp' ? '✓ ' : '' }}</span>RustDeskMCP
++          </el-dropdown-item>
++          <el-dropdown-item divided @click="showChangePwd">{{ T('ChangePassword') }}</el-dropdown-item>
+           <el-dropdown-item @click="logout">{{ T('Logout') }}</el-dropdown-item>
+         </el-dropdown-menu>
+       </template>
+@@ -56,6 +60,7 @@
+ <script setup>
+   import { useUserStore } from '@/store/user'
+   import { useAppStore } from '@/store/app'
++  import { desktopClient, selectDesktopClient } from '@/utils/peer'
+   import changePwdDialog from '@/components/changePwdDialog.vue'
+   import { ref } from 'vue'
+   import { T } from '@/utils/i18n'
+@@ -79,34 +84,4 @@
      appStore.changeLang(v)
    }
    const isDark = useDark()
@@ -3474,7 +3494,7 @@ diff --git a/src/utils/i18n/ru.json b/src/utils/i18n/ru.json
 diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
 --- a/src/utils/i18n/zh_CN.json
 +++ b/src/utils/i18n/zh_CN.json
-@@ -1,4 +1,28 @@
+@@ -1,4 +1,31 @@
  {
 +  "Workspace": {
 +    "One": "工作台"
@@ -3484,6 +3504,9 @@ diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
 +  },
 +  "Language": {
 +    "One": "语言"
++  },
++  "Desktop client": {
++    "One": "桌面客户端"
 +  },
 +  "Dark mode": {
 +    "One": "深色模式"
@@ -3503,7 +3526,7 @@ diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
    "Login": {
      "One": "登录"
    },
-@@ -547,5 +571,224 @@
+@@ -547,5 +574,224 @@
    },
    "Remark": {
      "One": "备注"
@@ -3731,7 +3754,7 @@ diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
 diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
 --- a/src/utils/i18n/zh_TW.json
 +++ b/src/utils/i18n/zh_TW.json
-@@ -1,4 +1,28 @@
+@@ -1,4 +1,31 @@
  {
 +  "Workspace": {
 +    "One": "工作台"
@@ -3741,6 +3764,9 @@ diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
 +  },
 +  "Language": {
 +    "One": "語言"
++  },
++  "Desktop client": {
++    "One": "桌面用戶端"
 +  },
 +  "Dark mode": {
 +    "One": "深色模式"
@@ -3760,7 +3786,7 @@ diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
    "Login": {
      "One": "登入"
    },
-@@ -547,5 +571,224 @@
+@@ -547,5 +574,224 @@
    },
    "Remark": {
      "One": "備註"
@@ -5442,7 +5468,7 @@ diff --git a/src/views/my/peer/index.vue b/src/views/my/peer/index.vue
 +    <div class="device-card-top"><span class="device-platform"><el-icon><el-icon-monitor/></el-icon></span><span class="connection-state" :class="{online:timeDis(row.last_online_time)<60}"><i></i>{{ timeDis(row.last_online_time)<60 ? T('Online now') : T('Offline') }}</span><el-checkbox :model-value="multipleSelection.some(item=>item.row_id===row.row_id)" :aria-label="row.hostname || String(row.id)" @change="value=>deviceTable?.toggleRowSelection(row,value)"/></div>
 +    <h3>{{ row.alias || row.hostname || row.id }}</h3><button class="device-id" :aria-label="T('Copy device ID')" @click="handleClipboard(row.id, $event)">{{ row.id }} <el-icon><el-icon-copy-document/></el-icon></button>
 +    <dl class="device-meta"><div><dt>{{ T('Os') }}</dt><dd>{{ row.os || '—' }}</dd></div><div><dt>{{ T('Username') }}</dt><dd>{{ row.username || '—' }}</dd></div><div><dt>{{ T('LastOnlineTime') }}</dt><dd>{{ row.last_online_time ? timeAgo(row.last_online_time*1000) : '—' }}</dd></div></dl>
-+    <div class="device-card-actions"><el-button type="primary" @click="connectByClient(row.id)">{{ T('Link') }} ↗</el-button><el-button v-if="appStore.setting.appConfig.web_client" @click="toWebClientLink(row)">Web Client</el-button></div>
++    <div class="device-card-actions"><el-button type="primary" tag="a" :href="desktopClientHref(row.id)">{{ T('Link') }} ↗</el-button><el-button v-if="appStore.setting.appConfig.web_client" tag="a" :href="webClientHref(row)" target="_blank" rel="noopener">Web Client</el-button></div>
 +    <div class="device-card-secondary"><el-button link @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button><el-button link @click="toView(row)">{{ T('View') }}</el-button></div>
 +  </article><el-empty v-if="!listRes.loading&&!listRes.list.length" :description="T('No devices found')" :image-size="90"><p>{{ T('Try a different filter or add your first device.') }}</p></el-empty>
 +</div>
@@ -5490,8 +5516,8 @@ diff --git a/src/views/my/peer/index.vue b/src/views/my/peer/index.vue
 -            <el-button v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
 -            <el-button type="primary" @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
 -            <el-button @click="toView(row)">{{ T('View') }}</el-button>
-+            <el-button link type="success" @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
-+            <el-button link v-if="appStore.setting.appConfig.web_client" type="success" @click="toWebClientLink(row)">Web Client</el-button>
++            <el-button link type="success" tag="a" :href="desktopClientHref(row.id)">{{ T('Link') }}</el-button>
++            <el-button link v-if="appStore.setting.appConfig.web_client" type="success" tag="a" :href="webClientHref(row)" target="_blank" rel="noopener">Web Client</el-button>
 +            <el-button link type="primary" @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
 +            <el-button link @click="toView(row)">{{ T('View') }}</el-button>
              <!--            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>-->
@@ -5541,7 +5567,7 @@ diff --git a/src/views/my/peer/index.vue b/src/views/my/peer/index.vue
          <el-form-item :label="T('AddressBookName')" required prop="collection_id">
            <el-select v-model="batchABFormData.collection_id" clearable @change="changeCollectionForBatchCreateAB">
              <el-option :value="0" :label="T('MyAddressBook')"></el-option>
-@@ -174,8 +168,8 @@
+@@ -174,25 +168,27 @@
            <el-button @click="submitBatchAddToAB" type="primary">{{ T('Submit') }}</el-button>
          </el-form-item>
        </el-form>
@@ -5552,7 +5578,19 @@ diff --git a/src/views/my/peer/index.vue b/src/views/my/peer/index.vue
  </template>
  
  <script setup>
-@@ -193,6 +187,8 @@
+   import { computed, onActivated, onMounted, reactive, ref, watch } from 'vue'
+   import { list } from '@/api/my/peer'
+   import { ElMessage, ElMessageBox } from 'element-plus'
+-  import { toWebClientLink } from '@/utils/webclient'
++  import { webClientHref } from '@/utils/webclient'
+   import { T } from '@/utils/i18n'
+   import { timeAgo } from '@/utils/time'
+   import { jsonToCsv, downBlob } from '@/utils/file'
+   import { useRepositories as useABRepositories } from '@/views/address_book/index'
+   import { useAppStore } from '@/store/app'
+-  import { connectByClient } from '@/utils/peer'
++  import { desktopClientHref } from '@/utils/peer'
+   import { CopyDocument } from '@element-plus/icons'
    import { handleClipboard } from '@/utils/clipboard'
    import { batchCreateFromPeers } from '@/api/my/address_book'
  
@@ -6089,7 +6127,7 @@ diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
 +    <div class="device-card-top"><span class="device-platform"><el-icon><el-icon-monitor/></el-icon></span><span class="connection-state" :class="{online:timeDis(row.last_online_time)<60}"><i></i>{{ timeDis(row.last_online_time)<60 ? T('Online now') : T('Offline') }}</span><el-checkbox :model-value="multipleSelection.some(item=>item.row_id===row.row_id)" :aria-label="row.hostname || String(row.id)" @change="value=>deviceTable?.toggleRowSelection(row,value)"/></div>
 +    <h3>{{ row.alias || row.hostname || row.id }}</h3><button class="device-id" :aria-label="T('Copy device ID')" @click="handleClipboard(row.id, $event)">{{ row.id }} <el-icon><el-icon-copy-document/></el-icon></button>
 +    <dl class="device-meta"><div><dt>{{ T('Os') }}</dt><dd>{{ row.os || '—' }}</dd></div><div><dt>{{ T('Username') }}</dt><dd>{{ row.username || '—' }}</dd></div><div><dt>{{ T('LastOnlineTime') }}</dt><dd>{{ row.last_online_time ? timeAgo(row.last_online_time*1000) : '—' }}</dd></div></dl>
-+    <div class="device-card-actions"><el-button type="primary" @click="connectByClient(row.id)">{{ T('Link') }} ↗</el-button><el-button v-if="appStore.setting.appConfig.web_client" @click="toWebClientLink(row)">Web Client</el-button></div>
++    <div class="device-card-actions"><el-button type="primary" tag="a" :href="desktopClientHref(row.id)">{{ T('Link') }} ↗</el-button><el-button v-if="appStore.setting.appConfig.web_client" tag="a" :href="webClientHref(row)" target="_blank" rel="noopener">Web Client</el-button></div>
 +    <div class="device-card-secondary"><el-button link @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button><el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button><el-button type="danger" link @click="del(row)">{{ T('Delete') }}</el-button></div>
 +  </article><el-empty v-if="!listRes.loading&&!listRes.list.length" :description="T('No devices found')" :image-size="90"><p>{{ T('Try a different filter or add your first device.') }}</p></el-empty>
 +</div>
@@ -6149,8 +6187,8 @@ diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
 -            <el-button type="primary" @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
 -            <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
 -            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
-+            <el-button type="primary" link @click="connectByClient(row.id)">{{ T('Link') }}</el-button>
-+            <el-button v-if="appStore.setting.appConfig.web_client" type="primary" link @click="toWebClientLink(row)">Web Client</el-button>
++            <el-button type="primary" link tag="a" :href="desktopClientHref(row.id)">{{ T('Link') }}</el-button>
++            <el-button v-if="appStore.setting.appConfig.web_client" type="primary" link tag="a" :href="webClientHref(row)" target="_blank" rel="noopener">Web Client</el-button>
 +            <el-button type="primary" link @click="toAddressBook(row)">{{ T('AddToAddressBook') }}</el-button>
 +            <el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button>
 +            <el-button type="danger" link @click="del(row)">{{ T('Delete') }}</el-button>
@@ -6214,6 +6252,22 @@ diff --git a/src/views/peer/index.vue b/src/views/peer/index.vue
  </template>
  
  <script setup>
+@@ -234,13 +228,13 @@
+   import { batchRemove, create, list, remove, update } from '@/api/peer'
+   import { list as groupList } from '@/api/device_group'
+   import { ElMessage, ElMessageBox } from 'element-plus'
+-  import { toWebClientLink } from '@/utils/webclient'
++  import { webClientHref } from '@/utils/webclient'
+   import { T } from '@/utils/i18n'
+   import { timeAgo } from '@/utils/time'
+   import { jsonToCsv, downBlob } from '@/utils/file'
+   import { loadAllUsers } from '@/global'
+   import { useAppStore } from '@/store/app'
+-  import { connectByClient } from '@/utils/peer'
++  import { desktopClientHref } from '@/utils/peer'
+   import { ArrowDown, ArrowUp, CopyDocument, Setting } from '@element-plus/icons'
+   import { handleClipboard } from '@/utils/clipboard'
+   import { batchCreateFromPeers } from '@/api/address_book'
 @@ -248,6 +242,8 @@
    import createABForm from '@/views/peer/createABForm.vue'
    import { UploadFilled } from '@element-plus/icons-vue'
@@ -6815,3 +6869,86 @@ diff --git a/src/views/user/token.vue b/src/views/user/token.vue
  </template>
  
  <script setup>
+diff --git a/src/utils/peer.js b/src/utils/peer.js
+--- a/src/utils/peer.js
++++ b/src/utils/peer.js
+@@ -1,9 +1,15 @@
++import { ref } from 'vue'
++
++const desktopClientKey = 'rustdesk-desktop-client'
++export const desktopClient = ref(localStorage.getItem(desktopClientKey) === 'rustdeskmcp' ? 'rustdeskmcp' : 'rustdesk')
++
++export const selectDesktopClient = (scheme) => {
++  desktopClient.value = scheme
++  localStorage.setItem(desktopClientKey, scheme)
++}
++
++export const desktopClientHref = (id) => `${desktopClient.value}://connection/new/${encodeURIComponent(id)}`
++
+ export const connectByClient = (id) => {
+-  //不新开窗口打开url protocol ,格式是 rustdesk://<id>
+-  // window.open(`rustdesk://${row.id}`)
+-  let a = document.createElement('a')
+-  a.href = `rustdesk://${id}`
+-  a.target = '_self'
+-  a.click()
+-
++  window.location.href = desktopClientHref(id)
+ }
+diff --git a/src/utils/webclient.js b/src/utils/webclient.js
+--- a/src/utils/webclient.js
++++ b/src/utils/webclient.js
+@@ -9,10 +9,19 @@
+ 
+ const app = useAppStore()
+ 
++const webClientPath = () => app.setting.appConfig.web_client_path === '/webclient2/'
++  ? '/webclient2/'
++  : '/webclient/'
++
++export const webClientHref = (row) => {
++  const path = webClientPath()
++  const id = encodeURIComponent(row.id)
++  const hash = path === '/webclient2/' ? `#/${id}` : `#/?id=${id}`
++  return path + hash
++}
++
+ export const toWebClientLink = (row) => {
+-  //v2
+-  console.log(app.setting.rustdeskConfig)
+-  window.open(`${app.setting.rustdeskConfig.api_server}/webclient2/#/${row.id}`)
++  window.open(webClientHref(row), '_blank', 'noopener')
+ }
+ 
+ export async function getPeerSlat (id) {
+@@ -93,6 +102,7 @@
+ 
+ }
+ 
+-export function getV2ShareUrl (token) {
+-  return `${app.setting.rustdeskConfig.api_server}/webclient2/#/?share_token=${token}`
++export function getWebClientShareUrl (token) {
++  const origin = app.setting.rustdeskConfig.api_server || window.location.origin
++  return new URL(webClientPath() + `#/?share_token=${encodeURIComponent(token)}`, origin).href
+ }
+diff --git a/src/views/address_book/components/shareByWebClient.vue b/src/views/address_book/components/shareByWebClient.vue
+--- a/src/views/address_book/components/shareByWebClient.vue
++++ b/src/views/address_book/components/shareByWebClient.vue
+@@ -45,7 +45,7 @@
+ <script setup>
+   import { T } from '@/utils/i18n'
+   import { computed, reactive, ref, watch } from 'vue'
+-  import { getV2ShareUrl } from '@/utils/webclient'
++  import { getWebClientShareUrl } from '@/utils/webclient'
+   import * as sha256 from 'fast-sha256'
+   import { shareByWebClient } from '@/api/address_book'
+   import { CopyDocument } from '@element-plus/icons'
+@@ -120,7 +120,7 @@
+     }*/
+     const res = await shareByWebClient(_formData).catch(_ => false)
+     if (res) {
+-      link.value = getV2ShareUrl(res.data.share_token)
++      link.value = getWebClientShareUrl(res.data.share_token)
+       emits('success')
+     }
+     loading.value = false
