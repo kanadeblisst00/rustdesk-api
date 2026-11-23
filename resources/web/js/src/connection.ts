@@ -16,6 +16,7 @@ const HOSTS = [
 let HOST = localStorage.getItem("rendezvous-server") || HOSTS[0];
 //根据协议设置为ws或wss
 const SCHEMA=location.protocol=="https:"?"wss://":"ws://";
+const wsProxy = (window as Window & { ws_host?: string }).ws_host?.trim().replace(/\/+$/, "");
 
 type MsgboxCallback = (type: string, title: string, text: string) => void;
 type DrawCallback = (data: Uint8Array) => void;
@@ -135,12 +136,9 @@ export default class Connection {
 
   async connectRelay(rr: rendezvous.RelayResponse) {
     const pk = rr.pk;
-    let uri = rr.relay_server;
-    if (uri) {
-      uri = getrUriFromRs(uri, true, 2);
-    } else {
-      uri = getDefaultUri(true);
-    }
+    const uri = !wsProxy && rr.relay_server
+      ? getrUriFromRs(rr.relay_server, true, 2)
+      : getDefaultUri(true);
     const uuid = rr.uuid;
     console.log(new Date() + ": Connecting to relay server: " + uri);
     const ws = new Websock(uri, false);
@@ -747,9 +745,12 @@ function testDelay() {
   });
 }
 
-testDelay();
+if (!wsProxy) testDelay();
 
 function getDefaultUri(isRelay: Boolean = false): string {
+  if (wsProxy) {
+    return wsProxy + (isRelay ? "/ws/relay" : "/ws/id");
+  }
   const host = localStorage.getItem("custom-rendezvous-server");
   return getrUriFromRs(host || HOST, isRelay);
 }
