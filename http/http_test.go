@@ -10,6 +10,7 @@ import (
 	stdhttp "net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -130,6 +131,58 @@ func TestAuthenticationRoutes(t *testing.T) {
 		}
 		return token
 	}
+
+	t.Run("advertises the installed web client", func(t *testing.T) {
+		const ip = "192.0.2.7"
+		token := login(t, "/api/admin/login", "member", ip)
+		t.Cleanup(func() {
+			_, logout := request(t, "POST", "/api/admin/logout", "", token, ip, "")
+			if logout.Code != 0 {
+				t.Errorf("logout code = %d, want 0", logout.Code)
+			}
+		})
+		resourcesPath, webClient := global.Config.Gin.ResourcesPath, global.Config.App.WebClient
+		global.Config.Gin.ResourcesPath = t.TempDir()
+		t.Cleanup(func() {
+			global.Config.Gin.ResourcesPath = resourcesPath
+			global.Config.App.WebClient = webClient
+		})
+
+		check := func(enabled int, path string) {
+			t.Helper()
+			req := httptest.NewRequest("GET", "/api/admin/config/app", nil)
+			req.RemoteAddr = ip + ":8000"
+			req.Header.Set("api-token", token)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			var res struct {
+				Code int
+				Data struct {
+					Enabled int    `json:"web_client"`
+					Path    string `json:"web_client_path"`
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+				t.Fatal(err)
+			}
+			if rec.Code != stdhttp.StatusOK || res.Code != 0 || res.Data.Enabled != enabled || res.Data.Path != path {
+				t.Fatalf("HTTP %d, code %d, web client %d at %q, want %d at %q",
+					rec.Code, res.Code, res.Data.Enabled, res.Data.Path, enabled, path)
+			}
+		}
+
+		check(1, "/webclient/")
+		v2 := filepath.Join(global.Config.Gin.ResourcesPath, "web2")
+		if err := os.Mkdir(v2, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(v2, "index.html"), []byte("v2"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		check(1, "/webclient2/")
+		global.Config.App.WebClient = 0
+		check(0, "")
+	})
 
 	t.Run("session list shows fingerprints and revokes by record ID", func(t *testing.T) {
 		const ip = "192.0.2.8"

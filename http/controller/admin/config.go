@@ -1,13 +1,15 @@
 package admin
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
+
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"os"
-	"strings"
 )
 
 type Config struct {
@@ -44,8 +46,16 @@ func (co *Config) ServerConfig(c *gin.Context) {
 // @Router /admin/config/app [get]
 // @Security token
 func (co *Config) AppConfig(c *gin.Context) {
+	webClientPath := ""
+	if global.Config.App.WebClient == 1 {
+		webClientPath = "/webclient/"
+		if index, err := os.Stat(filepath.Join(global.Config.Gin.ResourcesPath, "web2", "index.html")); err == nil && index.Mode().IsRegular() {
+			webClientPath = "/webclient2/"
+		}
+	}
 	response.Success(c, &gin.H{
-		"web_client": global.Config.App.WebClient,
+		"web_client":      global.Config.App.WebClient,
+		"web_client_path": webClientPath,
 	})
 }
 
