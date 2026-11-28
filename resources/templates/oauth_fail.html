@@ -5,24 +5,169 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>OauthFailed - RustDesk</title>
   <style>
-    :root { color-scheme: light dark; --bg:#f7f8f5; --surface:#fff; --ink:#222c29; --muted:#738078; --line:#e1e6de; --accent:#23745b; }
-    * { box-sizing:border-box; }
-    body { margin:0; min-height:100vh; background:var(--bg); color:var(--ink); font:14px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; display:flex; flex-direction:column; }
-    header,footer { padding:30px 6vw; display:flex; justify-content:space-between; align-items:center; }
-    header a { font-size:20px; font-weight:700; text-decoration:none; color:var(--ink); }
-    header span,footer { font-size:11px; color:var(--muted); }
-    main { width:min(850px,calc(100% - 40px)); margin:auto; padding:60px 0; display:grid; grid-template-columns:180px minmax(0,1fr); gap:50px; align-items:center; }
-    .status { width:150px; height:150px; display:grid; place-items:center; border:1px solid var(--line); border-radius:50%; background:var(--surface); color:var(--accent); font-size:65px; }
-    .failure .status { color:#b8544b; }
-    .eyebrow { font-size:10px; color:var(--muted); letter-spacing:2px; }
-    h1 { font-size:34px; font-weight:500; line-height:1.4; margin:16px 0; overflow-wrap:anywhere; }
-    #msg { color:var(--muted); line-height:1.9; overflow-wrap:anywhere; }
-    .actions { margin-top:30px; padding-top:24px; border-top:1px solid var(--line); display:flex; gap:12px; flex-wrap:wrap; }
-    .actions a,.actions button { padding:12px 20px; border:1px solid var(--line); border-radius:7px; background:var(--surface); color:var(--ink); font:inherit; text-decoration:none; cursor:pointer; }
-    .actions button { background:var(--accent); color:var(--bg); border-color:var(--accent); }
-    a:focus-visible,button:focus-visible { outline:3px solid var(--accent); outline-offset:4px; }
-    @media(prefers-color-scheme:dark) { :root { --bg:#171e1b; --surface:#202a25; --ink:#e5ede6; --muted:#a6b4ab; --line:#35453b; --accent:#8bc5a4; } }
-    @media(max-width:600px) { main { grid-template-columns:1fr; gap:25px; padding:35px 0; }.status { width:90px; height:90px; font-size:40px; }h1 { font-size:28px; }header span { display:none; } }
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --subtle: #f8fafc;
+      --ink: #0f172a;
+      --muted: #64748b;
+      --line: #e2e8f0;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --status-bg: rgba(239, 68, 68, 0.11);
+      --status-ink: #b91c1c;
+      --shadow: 0 20px 48px -12px rgba(15, 23, 42, 0.12), 0 4px 12px -2px rgba(15, 23, 42, 0.05);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #090d16;
+        --surface: #111827;
+        --subtle: #162032;
+        --ink: #f1f5f9;
+        --muted: #94a3b8;
+        --line: #1e293b;
+        --accent: #3b82f6;
+        --accent-hover: #60a5fa;
+        --status-bg: rgba(248, 113, 113, 0.15);
+        --status-ink: #fca5a5;
+        --shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.6);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(60% 50% at 50% 0%, rgba(239, 68, 68, 0.06), transparent 70%), var(--bg);
+      color: var(--ink);
+      font: 13.5px/1.5 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      display: flex;
+      flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+    header, footer {
+      padding: 18px clamp(20px, 5vw, 56px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+    }
+    footer {
+      border-bottom: 0;
+      border-top: 1px solid var(--line);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-decoration: none;
+      color: var(--ink);
+    }
+    .brand-mark {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-size: 14px;
+    }
+    header > span {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    main {
+      width: min(460px, calc(100% - 32px));
+      margin: auto;
+      padding: 32px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+    .status {
+      width: 48px;
+      height: 48px;
+      display: grid;
+      place-items: center;
+      border-radius: 10px;
+      background: var(--status-bg);
+      color: var(--status-ink);
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 18px;
+    }
+    .eyebrow {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.06em;
+      margin: 0 0 6px;
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      line-height: 1.3;
+      margin: 0 0 10px;
+      overflow-wrap: anywhere;
+    }
+    #msg {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13.5px;
+      line-height: 1.7;
+      overflow-wrap: anywhere;
+    }
+    .actions {
+      margin-top: 24px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .actions a, .actions button {
+      flex: 1;
+      min-height: 38px;
+      padding: 0 16px;
+      border: 1px solid var(--line);
+      border-radius: 7px;
+      background: var(--subtle);
+      color: var(--ink);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .actions button {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+    .actions button:hover {
+      background: var(--accent-hover);
+    }
+    a:focus-visible, button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    @media (max-width: 540px) {
+      main { padding: 24px 20px; }
+      header > span { display: none; }
+    }
   </style>
   <script>
     var lang = navigator.language || 'zh-CN';
@@ -33,10 +178,21 @@
   </script>
 </head>
 <body class="failure">
-  <header><a href="/_admin/">RustDesk</a><span>WORKSPACE / IDENTITY</span></header>
+  <header>
+    <a class="brand" href="/_admin/"><span class="brand-mark" aria-hidden="true">⌘</span><span>RustDesk</span></a>
+    <span>WORKSPACE // IDENTITY</span>
+  </header>
   <main>
     <div class="status" aria-hidden="true">!</div>
-    <section aria-live="polite"><p class="eyebrow">RUSTDESK / OAUTH</p><h1 id="h1">OauthFailed</h1><p id="msg"></p><div class="actions"><button type="button" id="btn" onclick="window.close()">Close</button><a href="/_admin/" id="home">Workspace ↗</a></div></section>
+    <section aria-live="polite">
+      <p class="eyebrow">OAUTH · ERROR</p>
+      <h1 id="h1">OauthFailed</h1>
+      <p id="msg"></p>
+      <div class="actions">
+        <button type="button" id="btn" onclick="window.close()">Close</button>
+        <a href="/_admin/" id="home">Workspace ↗</a>
+      </div>
+    </section>
   </main>
   <footer><span>RustDesk Workspace</span><span>Your workspace. Your control.</span></footer>
   <script>
@@ -45,7 +201,7 @@
     document.getElementById('h1').textContent = title;
     document.getElementById('msg').textContent = msg;
     document.getElementById('btn').textContent = btn;
-    document.getElementById('home').textContent = lang.startsWith('zh') ? '返回工作空间 ↗' : 'Workspace ↗';
+    document.getElementById('home').textContent = lang.startsWith('zh') ? '返回工作台 ↗' : 'Workspace ↗';
   </script>
 </body>
 </html>
