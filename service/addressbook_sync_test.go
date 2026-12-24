@@ -180,7 +180,7 @@ func TestDeleteCollectionRollsBack(t *testing.T) {
 	if err := db.Exec("CREATE TRIGGER fail_collection BEFORE DELETE ON address_books BEGIN SELECT RAISE(ABORT, 'injected'); END").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := (&AddressBookService{db: db}).DeleteCollection(collection); err == nil {
+	if err := (&AddressBookService{db: db}).DeleteCollection(context.Background(), Managed(0), collection.Id); err == nil {
 		t.Fatal("failed deletion reported success")
 	}
 	var n int64

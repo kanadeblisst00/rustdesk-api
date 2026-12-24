@@ -163,49 +163,10 @@ func (s *AddressBookService) CheckUserFullControlPrivilege(user *model.User, uid
 	return s.UserMaxRule(user, uid, cid) >= model.ShareAddressBookRuleRuleFullControl
 }
 
-func (s *AddressBookService) CreateCollection(t *model.AddressBookCollection) error {
-	return s.db.Create(t).Error
-}
-
-func (s *AddressBookService) UpdateCollection(t *model.AddressBookCollection) error {
-	return s.db.Model(t).Updates(t).Error
-}
-
-func (s *AddressBookService) DeleteCollection(t *model.AddressBookCollection) error {
-	return s.db.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("collection_id = ?", t.Id).Delete(&model.AddressBookCollectionRule{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("collection_id = ?", t.Id).Delete(&model.AddressBook{}).Error; err != nil {
-			return err
-		}
-		if err := tx.Where("collection_id = ?", t.Id).Delete(&model.Tag{}).Error; err != nil {
-			return err
-		}
-		return tx.Delete(t).Error
-	})
-}
-
 func (s *AddressBookService) RuleInfoById(u uint) *model.AddressBookCollectionRule {
 	p := &model.AddressBookCollectionRule{}
 	s.db.Where("id = ?", u).First(p)
 	return p
-}
-func (s *AddressBookService) RuleInfoByToIdAndCid(t int, toid, cid uint) *model.AddressBookCollectionRule {
-	p := &model.AddressBookCollectionRule{}
-	s.db.Where("type = ? and to_id = ? and collection_id = ?", t, toid, cid).First(p)
-	return p
-}
-func (s *AddressBookService) CreateRule(t *model.AddressBookCollectionRule) error {
-	return s.db.Create(t).Error
-}
-
-func (s *AddressBookService) UpdateRule(t *model.AddressBookCollectionRule) error {
-	return s.db.Model(t).Updates(t).Error
-}
-
-func (s *AddressBookService) DeleteRule(t *model.AddressBookCollectionRule) error {
-	return s.db.Delete(t).Error
 }
 
 // CheckCollectionOwner 检查Collection的所有者

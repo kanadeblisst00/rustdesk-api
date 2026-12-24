@@ -55,7 +55,7 @@ func (ct *LoginLog) ListMine(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	scope := service.OwnedBy(service.AllService.UserService.CurUser(c).Id)
+	scope := personalScope(c)
 	res, err := service.AllService.LoginLogService.List(c.Request.Context(), scope, query.Page, query.PageSize)
 	respondList(c, res, err)
 }
@@ -87,7 +87,7 @@ func (ct *LoginLog) Delete(c *gin.Context) {
 // @Router /admin/my/login_log/delete [post]
 // @Security token
 func (ct *LoginLog) DeleteMine(c *gin.Context) {
-	ct.delete(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	ct.delete(c, personalScope(c))
 }
 
 func (ct *LoginLog) delete(c *gin.Context, scope service.OwnerScope) {
@@ -133,7 +133,7 @@ func (ct *LoginLog) BatchDelete(c *gin.Context) {
 // @Router /admin/my/login_log/batchDelete [post]
 // @Security token
 func (ct *LoginLog) BatchDeleteMine(c *gin.Context) {
-	ct.batchDelete(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	ct.batchDelete(c, personalScope(c))
 }
 
 func (ct *LoginLog) batchDelete(c *gin.Context, scope service.OwnerScope) {

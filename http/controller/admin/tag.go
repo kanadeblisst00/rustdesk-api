@@ -108,7 +108,7 @@ func (ct *Tag) List(c *gin.Context) {
 // @Router /admin/my/tag/list [get]
 // @Security token
 func (ct *Tag) ListMine(c *gin.Context) {
-	ct.list(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	ct.list(c, personalScope(c))
 }
 
 func (ct *Tag) list(c *gin.Context, scope service.OwnerScope) {

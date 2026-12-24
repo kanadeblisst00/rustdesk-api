@@ -155,7 +155,7 @@ func (ct *AddressBook) List(c *gin.Context) {
 // @Router /admin/my/address_book/list [get]
 // @Security token
 func (ct *AddressBook) ListMine(c *gin.Context) {
-	ct.list(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	ct.list(c, personalScope(c))
 }
 
 func (ct *AddressBook) list(c *gin.Context, scope service.OwnerScope) {

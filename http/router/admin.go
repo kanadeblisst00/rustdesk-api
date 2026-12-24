@@ -264,19 +264,19 @@ func MyBind(rg *gin.RouterGroup) {
 	}
 
 	{
-		cont := &my.AddressBookCollection{}
-		rg.GET("/my/address_book_collection/list", (&admin.AddressBookCollection{}).ListMine)
-		rg.POST("/my/address_book_collection/create", cont.Create)
-		rg.POST("/my/address_book_collection/update", cont.Update)
-		rg.POST("/my/address_book_collection/delete", cont.Delete)
+		cont := &admin.AddressBookCollection{}
+		rg.GET("/my/address_book_collection/list", cont.ListMine)
+		rg.POST("/my/address_book_collection/create", cont.CreateMine)
+		rg.POST("/my/address_book_collection/update", cont.UpdateMine)
+		rg.POST("/my/address_book_collection/delete", cont.DeleteMine)
 	}
 
 	{
-		cont := &my.AddressBookCollectionRule{}
-		rg.GET("/my/address_book_collection_rule/list", (&admin.AddressBookCollectionRule{}).ListMine)
-		rg.POST("/my/address_book_collection_rule/create", cont.Create)
-		rg.POST("/my/address_book_collection_rule/update", cont.Update)
-		rg.POST("/my/address_book_collection_rule/delete", cont.Delete)
+		cont := &admin.AddressBookCollectionRule{}
+		rg.GET("/my/address_book_collection_rule/list", cont.ListMine)
+		rg.POST("/my/address_book_collection_rule/create", cont.CreateMine)
+		rg.POST("/my/address_book_collection_rule/update", cont.UpdateMine)
+		rg.POST("/my/address_book_collection_rule/delete", cont.DeleteMine)
 	}
 	{
 		cont := &admin.Peer{}

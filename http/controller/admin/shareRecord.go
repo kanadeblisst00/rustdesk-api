@@ -53,7 +53,7 @@ func (sr *ShareRecord) ListMine(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	scope := service.OwnedBy(service.AllService.UserService.CurUser(c).Id)
+	scope := personalScope(c)
 	res, err := service.AllService.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
 	respondList(c, res, err)
 }
@@ -85,7 +85,7 @@ func (sr *ShareRecord) Delete(c *gin.Context) {
 // @Router /admin/my/share_record/delete [post]
 // @Security token
 func (sr *ShareRecord) DeleteMine(c *gin.Context) {
-	sr.delete(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	sr.delete(c, personalScope(c))
 }
 
 func (sr *ShareRecord) delete(c *gin.Context, scope service.OwnerScope) {
@@ -131,7 +131,7 @@ func (sr *ShareRecord) BatchDelete(c *gin.Context) {
 // @Router /admin/my/share_record/batchDelete [post]
 // @Security token
 func (sr *ShareRecord) BatchDeleteMine(c *gin.Context) {
-	sr.batchDelete(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	sr.batchDelete(c, personalScope(c))
 }
 
 func (sr *ShareRecord) batchDelete(c *gin.Context, scope service.OwnerScope) {

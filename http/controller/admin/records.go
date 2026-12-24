@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
 )
 
@@ -26,4 +27,15 @@ func respondList(c *gin.Context, result any, err error) {
 		return
 	}
 	response.Success(c, result)
+}
+
+func personalScope(c *gin.Context) service.OwnerScope {
+	return service.OwnedBy(service.AllService.UserService.CurUser(c).Id)
+}
+func respondBook(c *gin.Context, err error) {
+	if err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, service.BookErrorKey(err)))
+		return
+	}
+	response.Success(c, nil)
 }

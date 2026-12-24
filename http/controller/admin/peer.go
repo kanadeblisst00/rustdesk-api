@@ -103,7 +103,7 @@ func (ct *Peer) List(c *gin.Context) {
 // @Router /admin/my/peer/list [get]
 // @Security token
 func (ct *Peer) ListMine(c *gin.Context) {
-	ct.list(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+	ct.list(c, personalScope(c))
 }
 
 func (ct *Peer) list(c *gin.Context, scope service.OwnerScope) {
