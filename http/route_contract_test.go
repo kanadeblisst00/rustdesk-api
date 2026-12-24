@@ -54,7 +54,7 @@ func TestRouteContracts(t *testing.T) {
 	for _, doc := range []struct {
 		exclude string
 		count   int
-	}{{"admin", 36}, {"api", 113}} {
+	}{{"admin", 35}, {"api", 113}} {
 		parser := swag.New(swag.SetExcludedDirsAndFiles("http/controller/"+doc.exclude), swag.SetDebugger(log.New(io.Discard, "", 0)), swag.SetStrict(true))
 		if err := parser.ParseAPI(".", "cmd/apimain.go", 0); err != nil {
 			t.Fatal(err)
@@ -120,7 +120,7 @@ func TestRouteContracts(t *testing.T) {
 			}
 			return rec
 		}
-		for _, path := range []string{"/api/oauth/callback", "/api/oauth/login", "/api/oauth/msg", "/api/oidc/login"} {
+		for _, path := range []string{"/api/oauth/callback", "/api/oauth/login", "/api/oauth/msg", "/api/oidc/login", "/api/user/info", "/api/currentUser"} {
 			get(path, 404)
 		}
 		if !strings.Contains(get("/api/oidc/callback", 200).Body.String(), "/api/oidc/msg") {

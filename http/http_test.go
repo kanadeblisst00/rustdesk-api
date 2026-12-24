@@ -265,10 +265,16 @@ func TestAuthenticationRoutes(t *testing.T) {
 		}
 
 		apiStatus := func(authorization string) int {
-			req := httptest.NewRequest("GET", "/api/user/info", nil)
+			req := httptest.NewRequest("POST", "/api/currentUser", nil)
 			req.Header.Set("Authorization", authorization)
 			rec := httptest.NewRecorder()
 			handler.ServeHTTP(rec, req)
+			if rec.Code == stdhttp.StatusOK {
+				var current struct{ Name string }
+				if err := json.Unmarshal(rec.Body.Bytes(), &current); err != nil || current.Name != user.Username {
+					t.Fatal("currentUser did not return the authenticated member")
+				}
+			}
 			return rec.Code
 		}
 		if apiStatus("Bearer "+clientToken) != stdhttp.StatusOK ||
@@ -401,7 +407,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		status, web := request(t, "GET", "/api/admin/user/current", "", token, ip, "")
-		req := httptest.NewRequest("GET", "/api/user/info", nil)
+		req := httptest.NewRequest("POST", "/api/currentUser", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -491,8 +497,8 @@ func TestAuthenticationRoutes(t *testing.T) {
 				t.Error(err)
 			}
 		})
-		for _, path := range []string{"/api/admin/user/current", "/api/user/info"} {
-			req := httptest.NewRequest("GET", path, nil)
+		for path, method := range map[string]string{"/api/admin/user/current": "GET", "/api/currentUser": "POST"} {
+			req := httptest.NewRequest(method, path, nil)
 			req.Header.Set("api-token", token)
 			req.Header.Set("Authorization", "Bearer "+token)
 			rec := httptest.NewRecorder()

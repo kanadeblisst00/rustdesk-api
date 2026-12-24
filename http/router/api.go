@@ -76,7 +76,6 @@ func (r Routes) ApiInit(g *gin.Engine) {
 	frg.Use(middleware.RustAuth(r.Services.UserService))
 	{
 		u := &api.User{}
-		frg.GET("/user/info", u.Info)
 		frg.POST("/currentUser", u.Info)
 	}
 	{
