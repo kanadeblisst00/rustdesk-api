@@ -6,11 +6,12 @@ import (
 )
 
 type TagService struct {
+	db *gorm.DB
 }
 
 func (s *TagService) InfoByUserIdAndNameAndCollectionId(userid uint, name string, cid uint) *model.Tag {
 	p := &model.Tag{}
-	DB.Where("user_id = ? and name = ? and collection_id = ?", userid, name, cid).First(p)
+	s.db.Where("user_id = ? and name = ? and collection_id = ?", userid, name, cid).First(p)
 	return p
 }
 
@@ -31,7 +32,7 @@ func (s *TagService) ListByUserIdAndCollectionId(userId, cid uint) (res *model.T
 // InfoById 根据用户id取用户信息
 func (s *TagService) InfoById(id uint) *model.Tag {
 	u := &model.Tag{}
-	DB.Where("id = ?", id).First(u)
+	s.db.Where("id = ?", id).First(u)
 	return u
 }
 
@@ -40,7 +41,7 @@ func (s *TagService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *mo
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.Tag{})
+	tx := s.db.Model(&model.Tag{})
 	if where != nil {
 		where(tx)
 	}
@@ -52,14 +53,14 @@ func (s *TagService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *mo
 
 // Create 创建
 func (s *TagService) Create(u *model.Tag) error {
-	res := DB.Create(u).Error
+	res := s.db.Create(u).Error
 	return res
 }
 func (s *TagService) Delete(u *model.Tag) error {
-	return DB.Delete(u).Error
+	return s.db.Delete(u).Error
 }
 
 // Update 更新
 func (s *TagService) Update(u *model.Tag) error {
-	return DB.Model(u).Select("*").Omit("created_at").Updates(u).Error
+	return s.db.Model(u).Select("*").Omit("created_at").Updates(u).Error
 }

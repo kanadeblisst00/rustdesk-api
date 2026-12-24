@@ -3,11 +3,16 @@ package service
 import (
 	"fmt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
+	log "github.com/sirupsen/logrus"
+	"gorm.io/gorm"
 	"net"
 	"time"
 )
 
-type ServerCmdService struct{}
+type ServerCmdService struct {
+	db     *gorm.DB
+	logger *log.Logger
+}
 
 // List
 func (is *ServerCmdService) List(page, pageSize uint) (res *model.ServerCmdList) {
@@ -15,7 +20,7 @@ func (is *ServerCmdService) List(page, pageSize uint) (res *model.ServerCmdList)
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.ServerCmd{})
+	tx := is.db.Model(&model.ServerCmd{})
 	tx.Count(&res.Total)
 	tx.Scopes(Paginate(page, pageSize))
 	tx.Find(&res.ServerCmds)
@@ -25,18 +30,18 @@ func (is *ServerCmdService) List(page, pageSize uint) (res *model.ServerCmdList)
 // Info
 func (is *ServerCmdService) Info(id uint) *model.ServerCmd {
 	u := &model.ServerCmd{}
-	DB.Where("id = ?", id).First(u)
+	is.db.Where("id = ?", id).First(u)
 	return u
 }
 
 // Delete
 func (is *ServerCmdService) Delete(u *model.ServerCmd) error {
-	return DB.Delete(u).Error
+	return is.db.Delete(u).Error
 }
 
 // Create
 func (is *ServerCmdService) Create(u *model.ServerCmd) error {
-	res := DB.Create(u).Error
+	res := is.db.Create(u).Error
 	return res
 }
 
@@ -66,14 +71,14 @@ func (is *ServerCmdService) SendSocketCmd(ty string, port int, cmd string) (stri
 	}
 	conn, err := net.Dial(tcp, fmt.Sprintf("%s:%v", addr, port))
 	if err != nil {
-		Logger.Debugf("%s connect to id server failed: %v", ty, err)
+		is.logger.Debugf("%s connect to id server failed: %v", ty, err)
 		return "", err
 	}
 	defer conn.Close()
 	//发送命令
 	_, err = conn.Write([]byte(cmd))
 	if err != nil {
-		Logger.Debugf("%s send cmd failed: %v", ty, err)
+		is.logger.Debugf("%s send cmd failed: %v", ty, err)
 		return "", err
 	}
 	time.Sleep(100 * time.Millisecond)
@@ -81,7 +86,7 @@ func (is *ServerCmdService) SendSocketCmd(ty string, port int, cmd string) (stri
 	buf := make([]byte, 1024)
 	n, err := conn.Read(buf)
 	if err != nil && err.Error() != "EOF" {
-		Logger.Debugf("%s read response failed: %v", ty, err)
+		is.logger.Debugf("%s read response failed: %v", ty, err)
 		return "", err
 	}
 	return string(buf[:n]), nil

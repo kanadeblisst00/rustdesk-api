@@ -75,7 +75,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 		t.Fatalf("default ban threshold = %d, want 10", global.Config.App.BanThreshold)
 	}
 	global.Jwt = jwt.NewJwt("", time.Hour)
-	service.New(&global.Config, db, global.Logger, global.Jwt, lock.NewLocal())
+	service.AllService = service.New(&global.Config, db, global.Logger, global.Jwt, lock.NewLocal())
 	handler := newRouter()
 
 	password, err := utils.EncryptPassword("test-password")
@@ -351,10 +351,9 @@ func TestAuthenticationRoutes(t *testing.T) {
 	})
 
 	t.Run("JWT sessions have independent revocation", func(t *testing.T) {
-		previousJWT := global.Jwt
-		global.Jwt = jwt.NewJwt("test-key", time.Hour)
-		service.Jwt = global.Jwt
-		t.Cleanup(func() { global.Jwt, service.Jwt = previousJWT, previousJWT })
+		previousJWT := *global.Jwt
+		*global.Jwt = *jwt.NewJwt("test-key", time.Hour)
+		t.Cleanup(func() { *global.Jwt = previousJWT })
 
 		const ip = "192.0.2.5"
 		webToken := login(t, "/api/admin/login", "admin", ip)
@@ -375,8 +374,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || active.Code != 0 {
 			t.Fatalf("logout, revoked and active JWT codes = %d, %d, %d", logout.Code, revoked.Code, active.Code)
 		}
-		global.Jwt = jwt.NewJwt("replacement-test-key", time.Hour)
-		service.Jwt = global.Jwt
+		*global.Jwt = *jwt.NewJwt("replacement-test-key", time.Hour)
 		_, rotated := request(t, "GET", "/api/admin/user/current", "", clientToken, ip, "")
 		if rotated.Code != stdhttp.StatusForbidden {
 			t.Fatal("previous signing key still authorized the session")

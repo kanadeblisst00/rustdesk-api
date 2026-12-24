@@ -10,6 +10,8 @@ import (
 )
 
 type PeerService struct {
+	db       *gorm.DB
+	sessions *sessionStore
 }
 
 var ErrPeerIdentityMismatch = errors.New("device ID and UUID do not match")
@@ -18,7 +20,7 @@ func (ps *PeerService) ReportDevice(report *model.Peer) error {
 	if report == nil || strings.TrimSpace(report.Id) == "" || strings.TrimSpace(report.Uuid) == "" {
 		return errors.New("device ID and UUID are required")
 	}
-	return DB.Transaction(func(tx *gorm.DB) error {
+	return ps.db.Transaction(func(tx *gorm.DB) error {
 		// Write first: the unique ID index arbitrates concurrent first reports.
 		// Avoid a read-to-write lock upgrade on SQLite and a failed transaction
 		// from catching a uniqueness error on PostgreSQL.
@@ -39,7 +41,7 @@ func (ps *PeerService) ReportDevice(report *model.Peer) error {
 		if err != nil {
 			return err
 		}
-		return reconcileDeviceOwner(tx, peer)
+		return ps.sessions.reconcileDeviceOwner(tx, peer)
 	})
 }
 
@@ -79,7 +81,7 @@ func updateReportedPeer(tx *gorm.DB, current, reported *model.Peer) error {
 }
 
 func (ps *PeerService) TouchReportedPeer(peer *model.Peer, ip string, now int64) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	return ps.db.Transaction(func(tx *gorm.DB) error {
 		update := tx.Model(&model.Peer{}).
 			Where("row_id = ? AND id = ? AND uuid = ? AND last_online_time <= ?", peer.RowId, peer.Id, peer.Uuid, now-30).
 			Updates(map[string]any{"last_online_time": now, "last_online_ip": ip})
@@ -90,19 +92,19 @@ func (ps *PeerService) TouchReportedPeer(peer *model.Peer, ip string, now int64)
 		if err != nil {
 			return err
 		}
-		return reconcileDeviceOwner(tx, current)
+		return ps.sessions.reconcileDeviceOwner(tx, current)
 	})
 }
 
 // FindById 根据id查找
 func (ps *PeerService) FindById(id string) *model.Peer {
 	p := &model.Peer{}
-	DB.Where("id = ?", id).First(p)
+	ps.db.Where("id = ?", id).First(p)
 	return p
 }
 func (ps *PeerService) InfoByRowId(id uint) *model.Peer {
 	p := &model.Peer{}
-	DB.Where("row_id = ?", id).First(p)
+	ps.db.Where("row_id = ?", id).First(p)
 	return p
 }
 
@@ -112,7 +114,7 @@ func (ps *PeerService) ListByUserIds(userIds []uint, page, pageSize uint) (res *
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.Peer{})
+	tx := ps.db.Model(&model.Peer{})
 	tx.Where("user_id in (?)", userIds)
 	tx.Count(&res.Total)
 	tx.Scopes(Paginate(page, pageSize))
@@ -125,7 +127,7 @@ func (ps *PeerService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.Peer{})
+	tx := ps.db.Model(&model.Peer{})
 	if where != nil {
 		where(tx)
 	}
@@ -137,7 +139,7 @@ func (ps *PeerService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *
 
 // Create 创建
 func (ps *PeerService) Create(u *model.Peer) error {
-	res := DB.Create(u).Error
+	res := ps.db.Create(u).Error
 	return res
 }
 
@@ -147,7 +149,7 @@ func (ps *PeerService) Delete(u *model.Peer) error {
 }
 
 func (ps *PeerService) BatchDelete(ids []uint) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	return ps.db.Transaction(func(tx *gorm.DB) error {
 		var peers []model.Peer
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("row_id IN ?", ids).Order("id, uuid, row_id").Find(&peers).Error; err != nil {
@@ -183,7 +185,7 @@ func (ps *PeerService) BatchDelete(ids []uint) error {
 // Update saves administrator edits and clears session-derived ownership when
 // the edited device identity changes.
 func (ps *PeerService) Update(u *model.Peer) error {
-	return DB.Transaction(func(tx *gorm.DB) error {
+	return ps.db.Transaction(func(tx *gorm.DB) error {
 		var current model.Peer
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&current, "row_id = ?", u.RowId).Error; err != nil {
 			return err

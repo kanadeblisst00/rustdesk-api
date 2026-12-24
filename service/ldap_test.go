@@ -27,8 +27,6 @@ import (
 )
 
 func TestLDAPPasswordLogin(t *testing.T) {
-	previousDB, previousConfig, previousLogger, previousService := DB, Config, Logger, AllService
-	t.Cleanup(func() { DB, Config, Logger, AllService = previousDB, previousConfig, previousLogger, previousService })
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ldap.sqlite")), &gorm.Config{})
 	if err != nil {
 		t.Fatal(err)
@@ -45,8 +43,8 @@ func TestLDAPPasswordLogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	DB, Logger, AllService = db, logrus.New(), &Service{}
-	Logger.SetOutput(io.Discard)
+	log := logrus.New()
+	log.SetOutput(io.Discard)
 	serverTLS, caFile := testLDAPTLS(t, net.IPv4(127, 0, 0, 1))
 
 	const base = "dc=example,dc=test"
@@ -136,14 +134,14 @@ func TestLDAPPasswordLogin(t *testing.T) {
 					return nil
 				}
 			})
-			Config = &config.Config{Ldap: config.Ldap{
+			cfg := &config.Config{Ldap: config.Ldap{
 				Enable: true, Url: url, TlsCaFile: caFile, BaseDn: base, BindDn: serviceDN, BindPassword: "reader-password",
 				User: config.LdapUser{EnableAttr: "status", EnableAttrValue: "active", Sync: true},
 			}}
 			if tc.checkGroup {
-				Config.Ldap.User.AllowGroup = allowGroup
+				cfg.Ldap.User.AllowGroup = allowGroup
 			}
-			users := &UserService{}
+			users := New(cfg, db, log, nil, nil).UserService
 			got := users.InfoByUsernamePassword(user.Username, tc.password)
 			if (got.Id == user.Id) != tc.want {
 				t.Fatalf("login returned account ID %d, want success = %v", got.Id, tc.want)

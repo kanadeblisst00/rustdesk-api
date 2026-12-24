@@ -126,7 +126,7 @@ func InitGlobal() error {
 	global.Lock = lock.NewLocal()
 
 	//service
-	service.New(&global.Config, global.DB, global.Logger, global.Jwt, global.Lock)
+	service.AllService = service.New(&global.Config, global.DB, global.Logger, global.Jwt, global.Lock)
 
 	global.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{
 		CaptchaThreshold: global.Config.App.CaptchaThreshold,

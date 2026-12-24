@@ -15,6 +15,7 @@ import (
 )
 
 type AuditService struct {
+	db *gorm.DB
 }
 
 func (as *AuditService) AuditConnList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AuditConnList) {
@@ -22,7 +23,7 @@ func (as *AuditService) AuditConnList(page, pageSize uint, where func(tx *gorm.D
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.AuditConn{})
+	tx := as.db.Model(&model.AuditConn{})
 	if where != nil {
 		where(tx)
 	}
@@ -33,7 +34,7 @@ func (as *AuditService) AuditConnList(page, pageSize uint, where func(tx *gorm.D
 }
 
 func (as *AuditService) RecordAuditConn(report *model.AuditConn, nonce string, payload []byte) error {
-	return recordAudit(auditReceiptKey{kind: "conn", peerID: report.PeerId, uuid: report.Uuid, nonce: nonce}, payload, func(tx *gorm.DB) error {
+	return as.recordAudit(auditReceiptKey{kind: "conn", peerID: report.PeerId, uuid: report.Uuid, nonce: nonce}, payload, func(tx *gorm.DB) error {
 		if report.Action == model.AuditActionNew {
 			return tx.Create(report).Error
 		}
@@ -55,20 +56,20 @@ func (as *AuditService) RecordAuditConn(report *model.AuditConn, nonce string, p
 }
 
 func (as *AuditService) DeleteAuditConn(u *model.AuditConn) error {
-	return DB.Delete(u).Error
+	return as.db.Delete(u).Error
 }
 
 // ConnInfoById
 func (as *AuditService) ConnInfoById(id uint) (res *model.AuditConn) {
 	res = &model.AuditConn{}
-	DB.Where("id = ?", id).First(res)
+	as.db.Where("id = ?", id).First(res)
 	return
 }
 
 // FileInfoById
 func (as *AuditService) FileInfoById(id uint) (res *model.AuditFile) {
 	res = &model.AuditFile{}
-	DB.Where("id = ?", id).First(res)
+	as.db.Where("id = ?", id).First(res)
 	return
 }
 
@@ -77,7 +78,7 @@ func (as *AuditService) AuditFileList(page, pageSize uint, where func(tx *gorm.D
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.AuditFile{})
+	tx := as.db.Model(&model.AuditFile{})
 	if where != nil {
 		where(tx)
 	}
@@ -88,21 +89,21 @@ func (as *AuditService) AuditFileList(page, pageSize uint, where func(tx *gorm.D
 }
 
 func (as *AuditService) RecordAuditFile(report *model.AuditFile, nonce string, payload []byte) error {
-	return recordAudit(auditReceiptKey{kind: "file", peerID: report.PeerId, uuid: report.Uuid, nonce: nonce}, payload, func(tx *gorm.DB) error {
+	return as.recordAudit(auditReceiptKey{kind: "file", peerID: report.PeerId, uuid: report.Uuid, nonce: nonce}, payload, func(tx *gorm.DB) error {
 		return tx.Create(report).Error
 	})
 }
 
 func (as *AuditService) DeleteAuditFile(u *model.AuditFile) error {
-	return DB.Delete(u).Error
+	return as.db.Delete(u).Error
 }
 
 func (as *AuditService) BatchDeleteAuditConn(ids []uint) error {
-	return DB.Where("id in (?)", ids).Delete(&model.AuditConn{}).Error
+	return as.db.Where("id in (?)", ids).Delete(&model.AuditConn{}).Error
 }
 
 func (as *AuditService) BatchDeleteAuditFile(ids []uint) error {
-	return DB.Where("id in (?)", ids).Delete(&model.AuditFile{}).Error
+	return as.db.Where("id in (?)", ids).Delete(&model.AuditFile{}).Error
 }
 
 var ErrAuditNonceConflict = errors.New("audit nonce already used for a different report")
@@ -114,9 +115,9 @@ type auditReceiptKey struct {
 	nonce  string
 }
 
-func recordAudit(key auditReceiptKey, payload []byte, write func(*gorm.DB) error) error {
+func (as *AuditService) recordAudit(key auditReceiptKey, payload []byte, write func(*gorm.DB) error) error {
 	if key.nonce == "" {
-		return write(DB)
+		return write(as.db)
 	}
 
 	keyHash := sha256.Sum256([]byte(fmt.Sprintf("%q %q %q %q", key.kind, key.peerID, key.uuid, key.nonce)))
@@ -129,7 +130,7 @@ func recordAudit(key auditReceiptKey, payload []byte, write func(*gorm.DB) error
 		Digest: hex.EncodeToString(keyHash[:]), ClaimID: claimID.String(),
 		PayloadHash: hex.EncodeToString(payloadHash[:]),
 	}
-	return DB.Transaction(func(tx *gorm.DB) error {
+	return as.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Clauses(clause.OnConflict{DoNothing: true}).Create(&claim).Error; err != nil {
 			return err
 		}
@@ -149,5 +150,5 @@ func recordAudit(key auditReceiptKey, payload []byte, write func(*gorm.DB) error
 }
 
 func (as *AuditService) PruneAuditReceipts(ctx context.Context, cutoff time.Time) error {
-	return DB.WithContext(ctx).Where("created_at < ?", cutoff).Delete(&model.AuditReceipt{}).Error
+	return as.db.WithContext(ctx).Where("created_at < ?", cutoff).Delete(&model.AuditReceipt{}).Error
 }

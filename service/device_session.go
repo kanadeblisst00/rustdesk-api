@@ -41,7 +41,7 @@ func (d deviceIdentity) findPeer(tx *gorm.DB) (*model.Peer, error) {
 	return &peers[0], nil
 }
 
-func reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) error {
+func (store *sessionStore) reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) error {
 	if peer == nil || (peer.UserId != 0 && !peer.SessionBound) {
 		return nil
 	}
@@ -60,7 +60,7 @@ func reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) error {
 		if session.DeviceId != peer.Id || session.DeviceUuid != peer.Uuid {
 			continue
 		}
-		if !activeSession(&session, now) {
+		if !store.activeSession(&session, now) {
 			continue
 		}
 		if session.UserId == peer.UserId {
@@ -78,19 +78,19 @@ func reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) error {
 	}).Error
 }
 
-func revokeDeviceSessions(scope func(*gorm.DB) *gorm.DB) error {
+func (store *sessionStore) revokeDeviceSessions(scope func(*gorm.DB) *gorm.DB) error {
 	var tokens []model.UserToken
-	if err := scope(DB.Model(&model.UserToken{})).
+	if err := scope(store.db.Model(&model.UserToken{})).
 		Select("id", "device_id", "device_uuid").Find(&tokens).Error; err != nil {
 		return err
 	}
 	// Later device locks may be acquired after other sessions commit.
-	return DB.Transaction(func(tx *gorm.DB) error {
-		return revokeSelectedSessions(tx, tokens)
+	return store.db.Transaction(func(tx *gorm.DB) error {
+		return store.revokeSelectedSessions(tx, tokens)
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 }
 
-func revokeSelectedSessions(tx *gorm.DB, tokens []model.UserToken) error {
+func (store *sessionStore) revokeSelectedSessions(tx *gorm.DB, tokens []model.UserToken) error {
 	if len(tokens) == 0 {
 		return nil
 	}
@@ -124,7 +124,7 @@ func revokeSelectedSessions(tx *gorm.DB, tokens []model.UserToken) error {
 		return err
 	}
 	for _, peer := range peers {
-		if err := reconcileDeviceOwner(tx, peer); err != nil {
+		if err := store.reconcileDeviceOwner(tx, peer); err != nil {
 			return err
 		}
 	}

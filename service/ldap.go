@@ -41,6 +41,8 @@ const ldapConnectionTimeout = 10 * time.Second
 
 // LdapService is responsible for LDAP authentication and user synchronization.
 type LdapService struct {
+	accounts *accountStore
+	cfg      *config.Ldap
 }
 
 // LdapUser represents the user attributes retrieved from LDAP.
@@ -176,7 +178,7 @@ func (ls *LdapService) Authenticate(username, password string) (*model.User, err
 	if !ldapUser.Enabled {
 		return nil, ErrLdapUserDisabled
 	}
-	cfg := &Config.Ldap
+	cfg := ls.cfg
 
 	err = ls.verifyCredentials(cfg, ldapUser.Dn, password)
 	if err != nil {
@@ -229,7 +231,7 @@ func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser, isAdmin bo
 	if !lu.Enabled {
 		return nil, ErrLdapUserDisabled
 	}
-	userService := &UserService{}
+	userService := ls.accounts
 	localUser := userService.InfoByUsername(lu.Username)
 	// If the user doesn't exist in local DB, create a new one
 	if localUser.Id == 0 {
@@ -238,7 +240,7 @@ func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser, isAdmin bo
 		// If needed, you can set a random password here.
 		newUser.IsAdmin = &isAdmin
 		newUser.GroupId = 1
-		if err := DB.Create(newUser).Error; err != nil {
+		if err := ls.accounts.db.Create(newUser).Error; err != nil {
 			return nil, errors.Join(ErrLdapCreateUserFailed, err)
 		}
 		return newUser, nil
@@ -255,7 +257,7 @@ func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser, isAdmin bo
 		if err := userService.validateUpdate(localUser); err != nil {
 			return nil, err
 		}
-		if err := DB.Model(localUser).Select("Email", "Nickname", "IsAdmin").Updates(localUser).Error; err != nil {
+		if err := ls.accounts.db.Model(localUser).Select("Email", "Nickname", "IsAdmin").Updates(localUser).Error; err != nil {
 			return nil, err
 		}
 	}
@@ -266,7 +268,7 @@ func (ls *LdapService) mapToLocalUser(cfg *config.Ldap, lu *LdapUser, isAdmin bo
 // IsUsernameExists checks if a username exists in LDAP (can be useful for local registration checks).
 func (ls *LdapService) IsUsernameExists(username string) bool {
 
-	cfg := &Config.Ldap
+	cfg := ls.cfg
 	if !cfg.Enable {
 		return false
 	}
@@ -279,7 +281,7 @@ func (ls *LdapService) IsUsernameExists(username string) bool {
 
 // IsEmailExists checks if an email exists in LDAP (can be useful for local registration checks).
 func (ls *LdapService) IsEmailExists(email string) bool {
-	cfg := &Config.Ldap
+	cfg := ls.cfg
 	if !cfg.Enable {
 		return false
 	}
@@ -292,7 +294,7 @@ func (ls *LdapService) IsEmailExists(email string) bool {
 
 // GetUserInfoByUsernameLdap returns the user info from LDAP for the given username.
 func (ls *LdapService) GetUserInfoByUsernameLdap(username string) (*LdapUser, error) {
-	cfg := &Config.Ldap
+	cfg := ls.cfg
 	if !cfg.Enable {
 		return nil, ErrLdapNotEnabled
 	}
@@ -338,7 +340,7 @@ func (ls *LdapService) GetUserInfoByUsernameLdap(username string) (*LdapUser, er
 
 // GetUserInfoByEmailLdap returns the user info from LDAP for the given email.
 func (ls *LdapService) GetUserInfoByEmailLdap(email string) (*LdapUser, error) {
-	cfg := &Config.Ldap
+	cfg := ls.cfg
 	if !cfg.Enable {
 		return nil, ErrLdapNotEnabled
 	}
@@ -357,7 +359,7 @@ func (ls *LdapService) GetUserInfoByEmailLdap(email string) (*LdapUser, error) {
 }
 
 func (ls *LdapService) syncLocalUser(user *LdapUser) (*model.User, error) {
-	cfg := &Config.Ldap
+	cfg := ls.cfg
 	isAdmin, err := ls.isUserInGroup(cfg, user, cfg.User.AdminGroup)
 	if err != nil {
 		return nil, err

@@ -304,22 +304,8 @@ func (ct *User) GroupUsers(c *gin.Context) {
 			tx.Where("id = ?", current.GroupId)
 		}
 	})
-	type directoryUser struct {
-		Id       uint   `json:"id"`
-		GroupId  uint   `json:"group_id"`
-		Username string `json:"username"`
-		Nickname string `json:"nickname"`
-	}
-	directory := make([]directoryUser, 0)
-	query := service.DB.Model(&model.User{}).Select("id", "group_id", "username", "nickname")
-	if !isAdmin {
-		if current.GroupId == 0 {
-			query = query.Where("id = ?", current.Id)
-		} else {
-			query = query.Where("group_id = ?", current.GroupId)
-		}
-	}
-	if err := query.Order("id").Limit(9999).Find(&directory).Error; err != nil {
+	directory, err := users.Directory(c.Request.Context(), current)
+	if err != nil {
 		response.Fail(c, 500, response.TranslateMsg(c, "SystemError"))
 		return
 	}

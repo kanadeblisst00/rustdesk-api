@@ -24,9 +24,7 @@ func syncTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	pool.SetMaxOpenConns(1)
-	old := DB
-	DB = db
-	t.Cleanup(func() { DB = old; _ = pool.Close() })
+	t.Cleanup(func() { _ = pool.Close() })
 	if err := db.AutoMigrate(&model.AddressBook{}, &model.Tag{}, &model.Peer{}, &model.AddressBookCollectionRule{}); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +54,7 @@ func TestDefaultAddressBookScopeAndZeroValues(t *testing.T) {
 	input := syncBook("same", 999, 999)
 	input.RowId = otherUser.RowId
 	colors := map[string]uint{"new": 0}
-	if err := (&AddressBookService{}).SyncDefaultAddressBook(context.Background(), []*model.AddressBook{input}, colors, 1); err != nil {
+	if err := (&AddressBookService{db: db}).SyncDefaultAddressBook(context.Background(), []*model.AddressBook{input}, colors, 1); err != nil {
 		t.Fatal(err)
 	}
 	var rows []model.AddressBook
@@ -97,7 +95,7 @@ func TestDefaultAddressBookFailuresRollBack(t *testing.T) {
 			}
 			keep := syncBook("keep", 1, 0)
 			keep.Alias = "changed"
-			err := (&AddressBookService{}).SyncDefaultAddressBook(context.Background(), []*model.AddressBook{keep, syncBook("new", 1, 0)}, map[string]uint{"new": 1}, 1)
+			err := (&AddressBookService{db: db}).SyncDefaultAddressBook(context.Background(), []*model.AddressBook{keep, syncBook("new", 1, 0)}, map[string]uint{"new": 1}, 1)
 			if err == nil {
 				t.Fatal("failed write reported success")
 			}
@@ -128,11 +126,11 @@ func TestDefaultAddressBookCompleteSnapshot(t *testing.T) {
 	if err := db.CreateInBatches(rows, 50).Error; err != nil {
 		t.Fatal(err)
 	}
-	peers, _, err := (&AddressBookService{}).DefaultAddressBook(context.Background(), 1)
+	peers, _, err := (&AddressBookService{db: db}).DefaultAddressBook(context.Background(), 1)
 	if err != nil || len(peers) != 1001 {
 		t.Fatalf("truncated snapshot: %d / %v", len(peers), err)
 	}
-	if err := (&AddressBookService{}).SyncDefaultAddressBook(context.Background(), peers, nil, 1); err != nil {
+	if err := (&AddressBookService{db: db}).SyncDefaultAddressBook(context.Background(), peers, nil, 1); err != nil {
 		t.Fatal(err)
 	}
 	var n int64
@@ -142,7 +140,7 @@ func TestDefaultAddressBookCompleteSnapshot(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := (&AddressBookService{}).SyncDefaultAddressBook(ctx, nil, nil, 1); err == nil {
+	if err := (&AddressBookService{db: db}).SyncDefaultAddressBook(ctx, nil, nil, 1); err == nil {
 		t.Fatal("canceled operation succeeded")
 	}
 }
@@ -155,7 +153,7 @@ func TestDefaultAddressBookMetadataUsesTransaction(t *testing.T) {
 	// The connection pool has one connection; querying the outer DB here would hang.
 	ctx, cancel := context.WithTimeout(context.Background(), 5e9)
 	defer cancel()
-	if err := (&AddressBookService{}).SyncDefaultAddressBook(ctx, []*model.AddressBook{{Id: "new"}}, nil, 1); err != nil {
+	if err := (&AddressBookService{db: db}).SyncDefaultAddressBook(ctx, []*model.AddressBook{{Id: "new"}}, nil, 1); err != nil {
 		t.Fatal(err)
 	}
 	var peer model.AddressBook
@@ -182,7 +180,7 @@ func TestDeleteCollectionRollsBack(t *testing.T) {
 	if err := db.Exec("CREATE TRIGGER fail_collection BEFORE DELETE ON address_books BEGIN SELECT RAISE(ABORT, 'injected'); END").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := (&AddressBookService{}).DeleteCollection(collection); err == nil {
+	if err := (&AddressBookService{db: db}).DeleteCollection(collection); err == nil {
 		t.Fatal("failed deletion reported success")
 	}
 	var n int64

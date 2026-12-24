@@ -20,9 +20,6 @@ func batchTestDB(t *testing.T) *gorm.DB {
 		t.Fatal(err)
 	}
 	pool.SetMaxOpenConns(1)
-	previous := DB
-	DB = db
-	t.Cleanup(func() { DB = previous })
 	if err := db.AutoMigrate(&model.AddressBook{}, &model.Tag{}, &model.Peer{}); err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +70,7 @@ func TestDefaultAddressBookBatchMetadata(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s := &AddressBookService{}
+	s := &AddressBookService{db: db}
 	if err := s.SyncDefaultAddressBook(ctx, input, nil, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +164,7 @@ func TestDefaultAddressBookBatchRollback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := (&AddressBookService{}).SyncDefaultAddressBook(ctx, input, nil, 1); !errors.Is(err, injected) {
+			if err := (&AddressBookService{db: db}).SyncDefaultAddressBook(ctx, input, nil, 1); !errors.Is(err, injected) {
 				t.Fatalf("expected injected error, got %v", err)
 			}
 			var rows []model.AddressBook

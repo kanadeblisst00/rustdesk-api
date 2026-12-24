@@ -21,7 +21,7 @@ func TestPaginationBoundsAndMetadata(t *testing.T) {
 		if !strings.Contains(sql, "LIMIT") || !strings.Contains(sql, "ORDER BY") || strings.Contains(sql, "OFFSET -") {
 			t.Fatalf("unbounded or unordered SQL: %s", sql)
 		}
-		res := (&AddressBookService{}).List(values[0], values[1], nil)
+		res := (&AddressBookService{db: db}).List(values[0], values[1], nil)
 		if res.Page != int64(page) || res.PageSize != int64(size) {
 			t.Fatalf("metadata differs from applied pagination: %+v", res)
 		}

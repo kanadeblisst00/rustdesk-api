@@ -6,12 +6,13 @@ import (
 )
 
 type ShareRecordService struct {
+	db *gorm.DB
 }
 
 // InfoById 根据用户id取用户信息
 func (srs *ShareRecordService) InfoById(id uint) *model.ShareRecord {
 	u := &model.ShareRecord{}
-	DB.Where("id = ?", id).First(u)
+	srs.db.Where("id = ?", id).First(u)
 	return u
 }
 
@@ -20,7 +21,7 @@ func (srs *ShareRecordService) List(page, pageSize uint, where func(tx *gorm.DB)
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.ShareRecord{})
+	tx := srs.db.Model(&model.ShareRecord{})
 	if where != nil {
 		where(tx)
 	}
@@ -32,18 +33,18 @@ func (srs *ShareRecordService) List(page, pageSize uint, where func(tx *gorm.DB)
 
 // Create 创建
 func (srs *ShareRecordService) Create(u *model.ShareRecord) error {
-	res := DB.Create(u).Error
+	res := srs.db.Create(u).Error
 	return res
 }
 func (srs *ShareRecordService) Delete(u *model.ShareRecord) error {
-	return DB.Delete(u).Error
+	return srs.db.Delete(u).Error
 }
 
 // Update 更新
 func (srs *ShareRecordService) Update(u *model.ShareRecord) error {
-	return DB.Model(u).Updates(u).Error
+	return srs.db.Model(u).Updates(u).Error
 }
 
 func (srs *ShareRecordService) BatchDelete(ids []uint) error {
-	return DB.Where("id in (?)", ids).Delete(&model.ShareRecord{}).Error
+	return srs.db.Where("id in (?)", ids).Delete(&model.ShareRecord{}).Error
 }

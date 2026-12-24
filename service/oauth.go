@@ -6,6 +6,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"github.com/lejianwen/rustdesk-api/v2/config"
+	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
+	log "github.com/sirupsen/logrus"
 
 	"github.com/coreos/go-oidc/v3/oidc"
 	"github.com/lejianwen/rustdesk-api/v2/model"
@@ -25,6 +28,11 @@ import (
 )
 
 type OauthService struct {
+	db     *gorm.DB
+	cfg    *config.Config
+	logger *log.Logger
+	lock   lock.Locker
+	cache  sync.Map
 }
 
 // Define a struct to parse the .well-known/openid-configuration response
@@ -68,8 +76,6 @@ type oauthCacheEntry struct {
 	expiresAt time.Time
 }
 
-var oauthCache sync.Map
-
 const (
 	OauthActionTypeLogin = "login"
 	OauthActionTypeBind  = "bind"
@@ -95,13 +101,13 @@ func (os *OauthService) GetOauthCache(key string) *OauthCacheItem {
 // LockOauthCache serializes transitions on a live code. Callers must unlock it
 // before waiting for the identity provider.
 func (os *OauthService) LockOauthCache(key string) (*OauthCacheItem, func()) {
-	value, ok := oauthCache.Load(key)
+	value, ok := os.cache.Load(key)
 	if !ok {
 		return nil, nil
 	}
 	entry := value.(*oauthCacheEntry)
 	entry.mu.Lock()
-	if current, ok := oauthCache.Load(key); !ok || current != entry || !time.Now().Before(entry.expiresAt) {
+	if current, ok := os.cache.Load(key); !ok || current != entry || !time.Now().Before(entry.expiresAt) {
 		entry.mu.Unlock()
 		return nil, nil
 	}
@@ -111,14 +117,14 @@ func (os *OauthService) LockOauthCache(key string) (*OauthCacheItem, func()) {
 func (os *OauthService) SetOauthCache(key string, item *OauthCacheItem, expire uint) {
 	ttl := time.Duration(expire) * time.Second
 	entry := &oauthCacheEntry{item: *item, expiresAt: time.Now().Add(ttl)}
-	oauthCache.Store(key, entry)
+	os.cache.Store(key, entry)
 	time.AfterFunc(ttl, func() {
-		oauthCache.CompareAndDelete(key, entry)
+		os.cache.CompareAndDelete(key, entry)
 	})
 }
 
 func (os *OauthService) DeleteOauthCache(key string) {
-	oauthCache.Delete(key)
+	os.cache.Delete(key)
 }
 
 func (os *OauthService) BeginAuth(op string) (error error, state, verifier, nonce, url string) {
@@ -130,10 +136,10 @@ func (os *OauthService) BeginAuth(op string) (error error, state, verifier, nonc
 	verifier = ""
 	nonce = ""
 	if op == model.OauthTypeWebauth {
-		if !Config.App.WebSso {
+		if !os.cfg.App.WebSso {
 			return errors.New("NoAccess"), "", "", "", ""
 		}
-		url = Config.Rustdesk.ApiServer + "/_admin/#/oauth/" + state
+		url = os.cfg.Rustdesk.ApiServer + "/_admin/#/oauth/" + state
 		//url = "http://localhost:8888/_admin/#/oauth/" + code
 		return nil, state, verifier, nonce, url
 	}
@@ -165,7 +171,7 @@ func (os *OauthService) BeginAuth(op string) (error error, state, verifier, nonc
 func (os *OauthService) FetchOidcProvider(issuer string) (error, *oidc.Provider) {
 
 	// Get the HTTP client (with or without proxy based on configuration)
-	client := getHTTPClientWithProxy()
+	client := os.getHTTPClientWithProxy()
 
 	ctx := oidc.ClientContext(context.Background(), client)
 
@@ -211,7 +217,7 @@ func (os *OauthService) GetOauthConfig(op string) (err error, oauthInfo *model.O
 	oauthConfig = &oauth2.Config{
 		ClientID:     oauthInfo.ClientId,
 		ClientSecret: oauthInfo.ClientSecret,
-		RedirectURL:  Config.Rustdesk.ApiServer + "/api/oidc/callback",
+		RedirectURL:  os.cfg.Rustdesk.ApiServer + "/api/oidc/callback",
 	}
 
 	// Maybe should validate the oauthConfig here
@@ -245,17 +251,17 @@ func (os *OauthService) GetOauthConfig(op string) (err error, oauthInfo *model.O
 	return nil, oauthInfo, oauthConfig, provider
 }
 
-func getHTTPClientWithProxy() *http.Client {
+func (os *OauthService) getHTTPClientWithProxy() *http.Client {
 	//add timeout 30s
 	timeout := time.Duration(60) * time.Second
-	if Config.Proxy.Enable {
-		if Config.Proxy.Host == "" {
-			Logger.Warn("Proxy is enabled but proxy host is empty.")
+	if os.cfg.Proxy.Enable {
+		if os.cfg.Proxy.Host == "" {
+			os.logger.Warn("Proxy is enabled but proxy host is empty.")
 			return http.DefaultClient
 		}
-		proxyURL, err := url.Parse(Config.Proxy.Host)
+		proxyURL, err := url.Parse(os.cfg.Proxy.Host)
 		if err != nil {
-			Logger.Warn("Invalid proxy URL: ", err)
+			os.logger.Warn("Invalid proxy URL: ", err)
 			return http.DefaultClient
 		}
 		transport := &http.Transport{
@@ -268,7 +274,7 @@ func getHTTPClientWithProxy() *http.Client {
 func (os *OauthService) callbackBase(oauthConfig *oauth2.Config, provider *oidc.Provider, code string, verifier string, nonce string, userData interface{}) (err error, client *http.Client) {
 
 	// 设置代理客户端
-	httpClient := getHTTPClientWithProxy()
+	httpClient := os.getHTTPClientWithProxy()
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, httpClient)
 
 	exchangeOpts := make([]oauth2.AuthCodeOption, 0, 1)
@@ -279,7 +285,7 @@ func (os *OauthService) callbackBase(oauthConfig *oauth2.Config, provider *oidc.
 	token, err := oauthConfig.Exchange(ctx, code, exchangeOpts...)
 
 	if err != nil {
-		Logger.Warn("oauthConfig.Exchange() failed: ", err)
+		os.logger.Warn("oauthConfig.Exchange() failed: ", err)
 		return errors.New("GetOauthTokenError"), nil
 	}
 
@@ -290,7 +296,7 @@ func (os *OauthService) callbackBase(oauthConfig *oauth2.Config, provider *oidc.
 		v := provider.Verifier(&oidc.Config{ClientID: oauthConfig.ClientID})
 		idToken, err2 := v.Verify(ctx, rawIDToken)
 		if err2 != nil {
-			Logger.Warn("IdTokenVerifyError: ", err2)
+			os.logger.Warn("IdTokenVerifyError: ", err2)
 			return errors.New("IdTokenVerifyError"), nil
 		}
 		if nonce != "" {
@@ -299,12 +305,12 @@ func (os *OauthService) callbackBase(oauthConfig *oauth2.Config, provider *oidc.
 				Nonce string `json:"-"`
 			}
 			if err2 = idToken.Claims(&claims); err2 != nil {
-				Logger.Warn("Failed to parse ID Token claims: ", err)
+				os.logger.Warn("Failed to parse ID Token claims: ", err)
 				return errors.New("IDTokenClaimsError"), nil
 			}
 
 			if claims.Nonce != nonce {
-				Logger.Warn("Nonce does not match")
+				os.logger.Warn("Nonce does not match")
 				return errors.New("NonceDoesNotMatch"), nil
 			}
 		}
@@ -314,18 +320,18 @@ func (os *OauthService) callbackBase(oauthConfig *oauth2.Config, provider *oidc.
 	client = oauthConfig.Client(ctx, token)
 	resp, err := client.Get(provider.UserInfoEndpoint())
 	if err != nil {
-		Logger.Warn("failed getting user info: ", err)
+		os.logger.Warn("failed getting user info: ", err)
 		return errors.New("GetOauthUserInfoError"), nil
 	}
 	defer func() {
 		if closeErr := resp.Body.Close(); closeErr != nil {
-			Logger.Warn("failed closing response body: ", closeErr)
+			os.logger.Warn("failed closing response body: ", closeErr)
 		}
 	}()
 
 	// 解析用户信息
 	if err = json.NewDecoder(resp.Body).Decode(userData); err != nil {
-		Logger.Warn("failed decoding user info: ", err)
+		os.logger.Warn("failed decoding user info: ", err)
 		return errors.New("DecodeOauthUserInfoError"), nil
 	}
 
@@ -388,7 +394,7 @@ func (os *OauthService) Callback(code, verifier, op, nonce string) (err error, o
 
 func (os *OauthService) UserThirdInfo(op string, openId string) *model.UserThird {
 	ut := &model.UserThird{}
-	DB.Where("open_id = ? and op = ?", openId, op).First(ut)
+	os.db.Where("open_id = ? and op = ?", openId, op).First(ut)
 	return ut
 }
 
@@ -397,15 +403,15 @@ func (os *OauthService) BindOauthUser(userId uint, oauthUser *model.OauthUser, o
 	if userId == 0 || oauthUser.OpenId == "" {
 		return errors.New("BindFail")
 	}
-	Lock.Lock("oauth-user-binding")
-	defer Lock.UnLock("oauth-user-binding")
+	os.lock.Lock("oauth-user-binding")
+	defer os.lock.UnLock("oauth-user-binding")
 
 	err, oauthType := os.GetTypeByOp(op)
 	if err != nil {
 		return err
 	}
 	var count int64
-	if err := DB.Model(&model.UserThird{}).Where("op = ? AND (open_id = ? OR user_id = ?)",
+	if err := os.db.Model(&model.UserThird{}).Where("op = ? AND (open_id = ? OR user_id = ?)",
 		op, oauthUser.OpenId, userId).Count(&count).Error; err != nil {
 		return err
 	}
@@ -414,25 +420,25 @@ func (os *OauthService) BindOauthUser(userId uint, oauthUser *model.OauthUser, o
 	}
 	utr := &model.UserThird{}
 	utr.FromOauthUser(userId, oauthUser, oauthType, op)
-	return DB.Create(utr).Error
+	return os.db.Create(utr).Error
 }
 
 // UnBindOauthUser: Unbind third party account
 func (os *OauthService) UnBindOauthUser(userId uint, op string) error {
-	return DB.Where("user_id = ? and op = ?", userId, op).Delete(&model.UserThird{}).Error
+	return os.db.Where("user_id = ? and op = ?", userId, op).Delete(&model.UserThird{}).Error
 }
 
 // InfoById 根据id获取Oauth信息
 func (os *OauthService) InfoById(id uint) *model.Oauth {
 	oauthInfo := &model.Oauth{}
-	DB.Where("id = ?", id).First(oauthInfo)
+	os.db.Where("id = ?", id).First(oauthInfo)
 	return oauthInfo
 }
 
 // InfoByOp 根据op获取Oauth信息
 func (os *OauthService) InfoByOp(op string) *model.Oauth {
 	oauthInfo := &model.Oauth{}
-	DB.Where("op = ?", op).First(oauthInfo)
+	os.db.Where("op = ?", op).First(oauthInfo)
 	return oauthInfo
 }
 
@@ -450,7 +456,7 @@ func (os *OauthService) List(page, pageSize uint, where func(tx *gorm.DB)) (res 
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.Oauth{})
+	tx := os.db.Model(&model.Oauth{})
 	if where != nil {
 		where(tx)
 	}
@@ -463,7 +469,7 @@ func (os *OauthService) List(page, pageSize uint, where func(tx *gorm.DB)) (res 
 // GetTypeByOp 根据op获取OauthType
 func (os *OauthService) GetTypeByOp(op string) (error, string) {
 	oauthInfo := &model.Oauth{}
-	if DB.Where("op = ?", op).First(oauthInfo).Error != nil {
+	if os.db.Where("op = ?", op).First(oauthInfo).Error != nil {
 		return fmt.Errorf("OAuth provider with op '%s' not found", op), ""
 	}
 	return nil, oauthInfo.OauthType
@@ -473,7 +479,7 @@ func (os *OauthService) GetTypeByOp(op string) (error, string) {
 func (os *OauthService) IsOauthProviderExist(op string) bool {
 	oauthInfo := &model.Oauth{}
 	// 使用 Gorm 的 Take 方法查找符合条件的记录
-	if err := DB.Where("op = ?", op).Take(oauthInfo).Error; err != nil {
+	if err := os.db.Where("op = ?", op).Take(oauthInfo).Error; err != nil {
 		return false
 	}
 	return true
@@ -485,11 +491,11 @@ func (os *OauthService) Create(oauthInfo *model.Oauth) error {
 	if err != nil {
 		return err
 	}
-	res := DB.Create(oauthInfo).Error
+	res := os.db.Create(oauthInfo).Error
 	return res
 }
 func (os *OauthService) Delete(oauthInfo *model.Oauth) error {
-	return DB.Delete(oauthInfo).Error
+	return os.db.Delete(oauthInfo).Error
 }
 
 // Update 更新
@@ -498,13 +504,13 @@ func (os *OauthService) Update(oauthInfo *model.Oauth) error {
 	if err != nil {
 		return err
 	}
-	return DB.Model(oauthInfo).Updates(oauthInfo).Error
+	return os.db.Model(oauthInfo).Updates(oauthInfo).Error
 }
 
 // GetOauthProviders 获取所有的provider
 func (os *OauthService) GetOauthProviders() []string {
 	var res []string
-	DB.Model(&model.Oauth{}).Pluck("op", &res)
+	os.db.Model(&model.Oauth{}).Pluck("op", &res)
 	return res
 }
 

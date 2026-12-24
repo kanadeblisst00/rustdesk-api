@@ -12,7 +12,7 @@ import (
 // DefaultAddressBook returns a complete snapshot: pagination must not truncate a
 // legacy full-replacement protocol, otherwise the next upload deletes entries.
 func (s *AddressBookService) DefaultAddressBook(ctx context.Context, userID uint) (peers []*model.AddressBook, tags []*model.Tag, err error) {
-	err = DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := tx.Where("user_id = ? AND collection_id = 0", userID).Order("row_id").Find(&peers).Error; err != nil {
 			return err
 		}
@@ -22,7 +22,7 @@ func (s *AddressBookService) DefaultAddressBook(ctx context.Context, userID uint
 }
 
 func (s *AddressBookService) SyncDefaultAddressBook(ctx context.Context, peers []*model.AddressBook, tags map[string]uint, userID uint) error {
-	return DB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if err := s.updateDefaultAddressBook(tx, peers, userID); err != nil {
 			return err
 		}

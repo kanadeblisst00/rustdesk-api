@@ -1,10 +1,14 @@
 package service
 
 import (
+	"context"
 	cryptorand "crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"github.com/lejianwen/rustdesk-api/v2/config"
+	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
+	log "github.com/sirupsen/logrus"
 	"math/rand"
 	"strconv"
 	"strings"
@@ -16,44 +20,53 @@ import (
 	"gorm.io/gorm"
 )
 
+type accountStore struct{ db *gorm.DB }
+
 type UserService struct {
+	*accountStore
+	sessions *sessionStore
+	cfg      *config.Config
+	logger   *log.Logger
+	lock     lock.Locker
+	ldap     *LdapService
+	oauth    *OauthService
 }
 
 // InfoById 根据用户id取用户信息
-func (us *UserService) InfoById(id uint) *model.User {
+func (us *accountStore) InfoById(id uint) *model.User {
 	u := &model.User{}
-	DB.Where("id = ?", id).First(u)
+	us.db.Where("id = ?", id).First(u)
 	return u
 }
 
 // InfoByUsername 根据用户名取用户信息
-func (us *UserService) InfoByUsername(un string) *model.User {
+func (us *accountStore) InfoByUsername(un string) *model.User {
 	u := &model.User{}
-	DB.Where("username = ?", un).First(u)
+	us.db.Where("username = ?", un).First(u)
 	return u
 }
 
 // InfoByUsernamePassword 根据用户名密码取用户信息
 func (us *UserService) InfoByUsernamePassword(username, password string) *model.User {
-	if Config.Ldap.Enable {
-		u, err := AllService.LdapService.Authenticate(username, password)
+	if us.cfg.Ldap.Enable {
+		u, err := us.ldap.Authenticate(username, password)
 		if err == nil {
 			return u
 		}
 		if !errors.Is(err, ErrLdapUserNotFound) {
-			Logger.WithError(err).Warn("LDAP authentication failed")
+			us.logger.WithError(err).Warn("LDAP authentication failed")
 			return &model.User{}
 		}
 	}
 	u := &model.User{}
-	DB.Where("username = ?", username).First(u)
+	us.db.Where("username = ?", username).First(u)
 	if u.Id == 0 {
 		return u
 	}
 	// A case-insensitive database collation can match a different spelling.
 	// Check that stored username too before treating the account as local-only.
-	if Config.Ldap.Enable && username != u.Username {
-		_, err := AllService.LdapService.GetUserInfoByUsernameLdap(u.Username)
+	if us.cfg.Ldap.Enable && username != u.Username {
+		_, err := us.ldap.GetUserInfoByUsernameLdap(u.Username)
 		if !errors.Is(err, ErrLdapUserNotFound) {
 			return &model.User{}
 		}
@@ -64,7 +77,7 @@ func (us *UserService) InfoByUsernamePassword(username, password string) *model.
 	}
 	if newHash != "" {
 		// A concurrent reset must not be overwritten by a legacy hash upgrade.
-		result := DB.Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).
+		result := us.db.Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).
 			Update("password", newHash)
 		if result.Error == nil && result.RowsAffected == 1 {
 			u.Password = newHash
@@ -86,18 +99,18 @@ func (us *UserService) InfoByAccessToken(token string) (*model.User, *model.User
 	if token == "" {
 		return u, ut
 	}
-	DB.Where("token_digest = ?", tokenDigest(token)).First(ut)
-	if ut.Id == 0 || !activeSession(ut, time.Now().Unix()) {
+	us.db.Where("token_digest = ?", tokenDigest(token)).First(ut)
+	if ut.Id == 0 || !us.sessions.activeSession(ut, time.Now().Unix()) {
 		return u, ut
 	}
-	DB.Where("id = ?", ut.UserId).First(u)
+	us.db.Where("id = ?", ut.UserId).First(u)
 	return u, ut
 }
 
 // GenerateToken 生成token
 func (us *UserService) GenerateToken(u *model.User) string {
-	if len(Jwt.Key) > 0 {
-		return Jwt.GenerateToken(u.Id)
+	if len(us.sessions.signer.Key) > 0 {
+		return us.sessions.signer.GenerateToken(u.Id)
 	}
 	var token [32]byte
 	if _, err := cryptorand.Read(token[:]); err != nil {
@@ -126,7 +139,7 @@ func lockSessionUser(tx *gorm.DB, id uint) (*model.User, error) {
 func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserToken {
 	token := us.GenerateToken(u)
 	if token == "" {
-		Logger.Error("Failed to generate user session token")
+		us.logger.Error("Failed to generate user session token")
 		return nil
 	}
 	ut := &model.UserToken{
@@ -136,12 +149,12 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		DeviceId:   llog.DeviceId,
 		ExpiredAt:  us.UserTokenExpireTimestamp(),
 	}
-	setSessionToken(ut, token, Jwt)
-	if !activeSession(ut, time.Now().Unix()) {
-		Logger.Error("Failed to initialize user session credentials")
+	setSessionToken(ut, token, us.sessions.signer)
+	if !us.sessions.activeSession(ut, time.Now().Unix()) {
+		us.logger.Error("Failed to initialize user session credentials")
 		return nil
 	}
-	if err := DB.Transaction(func(tx *gorm.DB) error {
+	if err := us.db.Transaction(func(tx *gorm.DB) error {
 		current, err := lockSessionUser(tx, u.Id)
 		if err != nil {
 			return err
@@ -160,10 +173,10 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		if err := tx.Create(llog).Error; err != nil {
 			return err
 		}
-		return reconcileDeviceOwner(tx, peer)
+		return us.sessions.reconcileDeviceOwner(tx, peer)
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted}); err != nil {
 		if !errors.Is(err, errCredentialsChanged) {
-			Logger.WithError(err).Error("Failed to persist user session")
+			us.logger.WithError(err).Error("Failed to persist user session")
 		}
 		return nil
 	}
@@ -185,7 +198,7 @@ func (us *UserService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.User{})
+	tx := us.db.Model(&model.User{})
 	if where != nil {
 		where(tx)
 	}
@@ -196,7 +209,7 @@ func (us *UserService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *
 }
 
 func (us *UserService) ListByIds(ids []uint) (res []*model.User) {
-	DB.Where("id in ?", ids).Find(&res)
+	us.db.Where("id in ?", ids).Find(&res)
 	return res
 }
 
@@ -210,12 +223,12 @@ func (us *UserService) ListByGroupId(groupId, page, pageSize uint) (res *model.U
 
 // ListIdAndNameByGroupId 根据组id取用户id和用户名列表
 func (us *UserService) ListIdAndNameByGroupId(groupId uint) (res []*model.User) {
-	DB.Model(&model.User{}).Where("group_id = ?", groupId).Select("id, username").Find(&res)
+	us.db.Model(&model.User{}).Where("group_id = ?", groupId).Select("id, username").Find(&res)
 	return res
 }
 
 // CheckUserEnable 判断用户是否禁用
-func (us *UserService) CheckUserEnable(u *model.User) bool {
+func (us *accountStore) CheckUserEnable(u *model.User) bool {
 	return u.Status == model.COMMON_STATUS_ENABLE
 }
 
@@ -231,13 +244,13 @@ func (us *UserService) Create(u *model.User) error {
 	if err != nil {
 		return err
 	}
-	res := DB.Create(u).Error
+	res := us.db.Create(u).Error
 	return res
 }
 
 // Logout revokes the token and reconciles any session-owned device.
 func (us *UserService) Logout(u *model.User, token string) error {
-	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+	return us.sessions.revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
 		return tx.Where("user_id = ? AND token_digest = ?", u.Id, tokenDigest(token))
 	})
 }
@@ -248,7 +261,7 @@ func (us *UserService) Delete(u *model.User) error {
 	if userCount <= 1 && us.IsAdmin(u) {
 		return errors.New("The last admin user cannot be deleted")
 	}
-	tx := DB.Begin()
+	tx := us.db.Begin()
 	// 删除用户
 	if err := tx.Delete(u).Error; err != nil {
 		tx.Rollback()
@@ -292,10 +305,10 @@ func (us *UserService) Update(u *model.User) error {
 		return err
 	}
 	// Profile sync and administrative edits must not rewrite a stale password hash.
-	return DB.Model(u).Omit("Password").Updates(u).Error
+	return us.db.Model(u).Omit("Password").Updates(u).Error
 }
 
-func (us *UserService) validateUpdate(u *model.User) error {
+func (us *accountStore) validateUpdate(u *model.User) error {
 	currentUser := us.InfoById(u.Id)
 	// 如果当前用户是管理员并且 IsAdmin 不为空，进行检查
 	if us.IsAdmin(currentUser) {
@@ -314,7 +327,7 @@ func (us *UserService) UpdatePassword(u *model.User, password string) error {
 	if err != nil {
 		return err
 	}
-	err = DB.Transaction(func(tx *gorm.DB) error {
+	err = us.db.Transaction(func(tx *gorm.DB) error {
 		current, err := lockSessionUser(tx, u.Id)
 		if err != nil {
 			return err
@@ -329,7 +342,7 @@ func (us *UserService) UpdatePassword(u *model.User, password string) error {
 		if err := tx.Select("id", "device_id", "device_uuid").Where("user_id = ?", u.Id).Find(&tokens).Error; err != nil {
 			return err
 		}
-		return revokeSelectedSessions(tx, tokens)
+		return us.sessions.revokeSelectedSessions(tx, tokens)
 	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err == nil {
 		u.Password = hash
@@ -338,7 +351,7 @@ func (us *UserService) UpdatePassword(u *model.User, password string) error {
 }
 
 // IsAdmin 是否管理员
-func (us *UserService) IsAdmin(u *model.User) bool {
+func (us *accountStore) IsAdmin(u *model.User) bool {
 	return u != nil && *u.IsAdmin
 }
 
@@ -352,7 +365,7 @@ func (us *UserService) RouteNames(u *model.User) []string {
 
 // InfoByOauthId 根据oauth的name和openId取用户信息
 func (us *UserService) InfoByOauthId(op string, openId string) *model.User {
-	ut := AllService.OauthService.UserThirdInfo(op, openId)
+	ut := us.oauth.UserThirdInfo(op, openId)
 	if ut.Id == 0 {
 		return nil
 	}
@@ -371,14 +384,14 @@ func (us *UserService) RegisterByOauth(oauthUser *model.OauthUser, op string) (e
 	if oauthUser.OpenId == "" {
 		return errors.New("OauthRegisterFailed"), nil
 	}
-	Lock.Lock("oauth-user-binding")
-	defer Lock.UnLock("oauth-user-binding")
+	us.lock.Lock("oauth-user-binding")
+	defer us.lock.UnLock("oauth-user-binding")
 
-	ut := AllService.OauthService.UserThirdInfo(op, oauthUser.OpenId)
+	ut := us.oauth.UserThirdInfo(op, oauthUser.OpenId)
 	if ut.Id != 0 {
 		return nil, us.InfoById(ut.UserId)
 	}
-	err, oauthType := AllService.OauthService.GetTypeByOp(op)
+	err, oauthType := us.oauth.GetTypeByOp(op)
 	if err != nil {
 		return err, nil
 	}
@@ -386,13 +399,13 @@ func (us *UserService) RegisterByOauth(oauthUser *model.OauthUser, op string) (e
 	email := strings.ToLower(strings.TrimSpace(oauthUser.Email))
 	if email != "" {
 		var count int64
-		if err := DB.Model(&model.User{}).Where("LOWER(email) = ?", email).Count(&count).Error; err != nil {
+		if err := us.db.Model(&model.User{}).Where("LOWER(email) = ?", email).Count(&count).Error; err != nil {
 			return err, nil
 		}
 		if count > 0 {
 			return ErrOauthAccountLinkRequired, nil
 		}
-		_, err := AllService.LdapService.GetUserInfoByEmailLdap(email)
+		_, err := us.ldap.GetUserInfoByEmailLdap(email)
 		switch {
 		case err == nil:
 			return ErrOauthAccountLinkRequired, nil
@@ -407,7 +420,7 @@ func (us *UserService) RegisterByOauth(oauthUser *model.OauthUser, op string) (e
 	}
 	oauthUser.ToUser(user, false)
 	user.Email = email
-	err = DB.Transaction(func(tx *gorm.DB) error {
+	err = us.db.Transaction(func(tx *gorm.DB) error {
 		if err := tx.Create(user).Error; err != nil {
 			return err
 		}
@@ -429,20 +442,20 @@ func (us *UserService) GenerateUsernameByOauth(name string) string {
 
 // UserThirdsByUserId
 func (us *UserService) UserThirdsByUserId(userId uint) (res []*model.UserThird) {
-	DB.Where("user_id = ?", userId).Find(&res)
+	us.db.Where("user_id = ?", userId).Find(&res)
 	return res
 }
 
 func (us *UserService) UserThirdInfo(userId uint, op string) *model.UserThird {
 	ut := &model.UserThird{}
-	DB.Where("user_id = ? and op = ?", userId, op).First(ut)
+	us.db.Where("user_id = ? and op = ?", userId, op).First(ut)
 	return ut
 }
 
 // IsPasswordEmptyById 根据用户id判断密码是否为空，主要用于第三方登录的自动注册
 func (us *UserService) IsPasswordEmptyById(id uint) bool {
 	u := &model.User{}
-	if DB.Where("id = ?", id).First(u).Error != nil {
+	if us.db.Where("id = ?", id).First(u).Error != nil {
 		return false
 	}
 	return u.Password == ""
@@ -474,7 +487,7 @@ func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *mod
 	page, size = NormalizePagination(page, size)
 	res.Page = int64(page)
 	res.PageSize = int64(size)
-	tx := DB.Model(&model.UserToken{})
+	tx := us.db.Model(&model.UserToken{})
 	if f != nil {
 		f(tx)
 	}
@@ -493,12 +506,12 @@ func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *mod
 
 func (us *UserService) TokenInfoById(id uint) *model.UserToken {
 	ut := &model.UserToken{}
-	DB.Where("id = ?", id).First(ut)
+	us.db.Where("id = ?", id).First(ut)
 	return ut
 }
 
 func (us *UserService) DeleteToken(l *model.UserToken) error {
-	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+	return us.sessions.revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
 		return tx.Where("id = ?", l.Id)
 	})
 }
@@ -511,9 +524,9 @@ func (us *UserService) formatUsername(username string) string {
 }
 
 // helper functions, getAdminUserCount
-func (us *UserService) getAdminUserCount() int64 {
+func (us *accountStore) getAdminUserCount() int64 {
 	var count int64
-	DB.Model(&model.User{}).Where("is_admin = ?", true).Count(&count)
+	us.db.Model(&model.User{}).Where("is_admin = ?", true).Count(&count)
 	return count
 }
 
@@ -523,15 +536,15 @@ func (us *UserService) UserTokenExpireTimestamp() int64 {
 }
 
 func (us *UserService) userTokenDuration() time.Duration {
-	if Config.App.TokenExpire == 0 {
+	if us.cfg.App.TokenExpire == 0 {
 		return 7 * 24 * time.Hour
 	}
-	return Config.App.TokenExpire
+	return us.cfg.App.TokenExpire
 }
 
 func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
 	now := time.Now().Unix()
-	if ut.LegacyToken || !activeSession(ut, now) {
+	if ut.LegacyToken || !us.sessions.activeSession(ut, now) {
 		return
 	}
 	expiresAt := us.UserTokenExpireTimestamp()
@@ -541,7 +554,7 @@ func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
 	if expiresAt <= ut.ExpiredAt {
 		return
 	}
-	result := DB.Model(ut).Where("expired_at >= ? AND expired_at < ?", now, expiresAt).Update("expired_at", expiresAt)
+	result := us.db.Model(ut).Where("expired_at >= ? AND expired_at < ?", now, expiresAt).Update("expired_at", expiresAt)
 	if result.Error == nil && result.RowsAffected == 1 {
 		ut.ExpiredAt = expiresAt
 	}
@@ -554,18 +567,40 @@ func (us *UserService) AutoRefreshAccessToken(ut *model.UserToken) {
 }
 
 func (us *UserService) BatchDeleteUserToken(ids []uint) error {
-	return revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
+	return us.sessions.revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
 		return tx.Where("id IN ?", ids)
 	})
 }
 
 // IsUsernameExists 判断用户名是否存在, it will check the internal database and LDAP(if enabled)
 func (us *UserService) IsUsernameExists(username string) bool {
-	return us.IsUsernameExistsLocal(username) || AllService.LdapService.IsUsernameExists(username)
+	return us.IsUsernameExistsLocal(username) || us.ldap.IsUsernameExists(username)
 }
 
 func (us *UserService) IsUsernameExistsLocal(username string) bool {
 	u := &model.User{}
-	DB.Where("username = ?", username).First(u)
+	us.db.Where("username = ?", username).First(u)
 	return u.Id != 0
+}
+
+type DirectoryUser struct {
+	Id       uint   `json:"id"`
+	GroupId  uint   `json:"group_id"`
+	Username string `json:"username"`
+	Nickname string `json:"nickname"`
+}
+
+func (us *UserService) Directory(ctx context.Context, current *model.User) ([]DirectoryUser, error) {
+	isAdmin := us.IsAdmin(current)
+	directory := make([]DirectoryUser, 0)
+	query := us.db.WithContext(ctx).Model(&model.User{}).Select("id", "group_id", "username", "nickname")
+	if !isAdmin {
+		if current.GroupId == 0 {
+			query = query.Where("id = ?", current.Id)
+		} else {
+			query = query.Where("group_id = ?", current.GroupId)
+		}
+	}
+	err := query.Order("id").Limit(9999).Find(&directory).Error
+	return directory, err
 }

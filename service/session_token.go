@@ -47,16 +47,16 @@ func setSessionToken(s *model.UserToken, token string, signer *jwt.Jwt) {
 	}
 }
 
-func activeSession(s *model.UserToken, now int64) bool {
+func (store *sessionStore) activeSession(s *model.UserToken, now int64) bool {
 	if s.TokenDigest == "" || s.ExpiredAt < now {
 		return false
 	}
-	jwtEnabled := Jwt != nil && len(Jwt.Key) > 0
+	jwtEnabled := store.signer != nil && len(store.signer.Key) > 0
 	if s.JWTExpiresAt == 0 {
 		return !jwtEnabled
 	}
 	return jwtEnabled && s.JWTExpiresAt > now &&
-		hmac.Equal([]byte(s.JWTProof), []byte(jwtSessionProof(s, Jwt.Key)))
+		hmac.Equal([]byte(s.JWTProof), []byte(jwtSessionProof(s, store.signer.Key)))
 }
 
 // MigrateSessionTokens backfills the digest and removes the plaintext column.

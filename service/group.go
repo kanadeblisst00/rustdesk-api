@@ -6,12 +6,13 @@ import (
 )
 
 type GroupService struct {
+	db *gorm.DB
 }
 
 // InfoById 根据用户id取用户信息
 func (us *GroupService) InfoById(id uint) *model.Group {
 	u := &model.Group{}
-	DB.Where("id = ?", id).First(u)
+	us.db.Where("id = ?", id).First(u)
 	return u
 }
 
@@ -20,7 +21,7 @@ func (us *GroupService) List(page, pageSize uint, where func(tx *gorm.DB)) (res 
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.Group{})
+	tx := us.db.Model(&model.Group{})
 	if where != nil {
 		where(tx)
 	}
@@ -32,22 +33,22 @@ func (us *GroupService) List(page, pageSize uint, where func(tx *gorm.DB)) (res 
 
 // Create 创建
 func (us *GroupService) Create(u *model.Group) error {
-	res := DB.Create(u).Error
+	res := us.db.Create(u).Error
 	return res
 }
 func (us *GroupService) Delete(u *model.Group) error {
-	return DB.Delete(u).Error
+	return us.db.Delete(u).Error
 }
 
 // Update 更新
 func (us *GroupService) Update(u *model.Group) error {
-	return DB.Model(u).Updates(u).Error
+	return us.db.Model(u).Updates(u).Error
 }
 
 // DeviceGroupInfoById 根据用户id取用户信息
 func (us *GroupService) DeviceGroupInfoById(id uint) *model.DeviceGroup {
 	u := &model.DeviceGroup{}
-	DB.Where("id = ?", id).First(u)
+	us.db.Where("id = ?", id).First(u)
 	return u
 }
 
@@ -56,7 +57,7 @@ func (us *GroupService) DeviceGroupList(page, pageSize uint, where func(tx *gorm
 	page, pageSize = NormalizePagination(page, pageSize)
 	res.Page = int64(page)
 	res.PageSize = int64(pageSize)
-	tx := DB.Model(&model.DeviceGroup{})
+	tx := us.db.Model(&model.DeviceGroup{})
 	if where != nil {
 		where(tx)
 	}
@@ -67,13 +68,13 @@ func (us *GroupService) DeviceGroupList(page, pageSize uint, where func(tx *gorm
 }
 
 func (us *GroupService) DeviceGroupCreate(u *model.DeviceGroup) error {
-	res := DB.Create(u).Error
+	res := us.db.Create(u).Error
 	return res
 }
 func (us *GroupService) DeviceGroupDelete(u *model.DeviceGroup) error {
-	return DB.Delete(u).Error
+	return us.db.Delete(u).Error
 }
 
 func (us *GroupService) DeviceGroupUpdate(u *model.DeviceGroup) error {
-	return DB.Model(u).Updates(u).Error
+	return us.db.Model(u).Updates(u).Error
 }

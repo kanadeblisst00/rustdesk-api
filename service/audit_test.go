@@ -15,8 +15,6 @@ import (
 )
 
 func TestAuditReceipts(t *testing.T) {
-	previousDB := DB
-	t.Cleanup(func() { DB = previousDB })
 	dsn := filepath.Join(t.TempDir(), "audit.sqlite") + "?_busy_timeout=5000"
 	open := func() *gorm.DB {
 		t.Helper()
@@ -31,12 +29,12 @@ func TestAuditReceipts(t *testing.T) {
 		t.Cleanup(func() { _ = sqlDB.Close() })
 		return db
 	}
-	DB = open()
-	if err := DB.AutoMigrate(&model.AuditConn{}, &model.AuditFile{}, &model.AuditReceipt{}); err != nil {
+	db := open()
+	if err := db.AutoMigrate(&model.AuditConn{}, &model.AuditFile{}, &model.AuditReceipt{}); err != nil {
 		t.Fatal(err)
 	}
 
-	audit := &AuditService{}
+	audit := &AuditService{db: db}
 	record := func(nonce, payload string) error {
 		return audit.RecordAuditFile(&model.AuditFile{PeerId: "device-a", Uuid: "uuid-a"}, nonce, []byte(payload))
 	}
@@ -60,21 +58,22 @@ func TestAuditReceipts(t *testing.T) {
 	count := func(row any, want int64) {
 		t.Helper()
 		var n int64
-		if err := DB.Model(row).Count(&n).Error; err != nil || n != want {
+		if err := db.Model(row).Count(&n).Error; err != nil || n != want {
 			t.Fatalf("%T count = %d, want %d, error %v", row, n, want, err)
 		}
 	}
 	count(&model.AuditFile{}, 1)
 	count(&model.AuditReceipt{}, 1)
 
-	sqlDB, err := DB.DB()
+	sqlDB, err := db.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := sqlDB.Close(); err != nil {
 		t.Fatal(err)
 	}
-	DB = open()
+	db = open()
+	audit.db = db
 	if err := record("nonce-1", "report-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -84,14 +83,14 @@ func TestAuditReceipts(t *testing.T) {
 	count(&model.AuditFile{}, 1)
 	count(&model.AuditReceipt{}, 1)
 
-	if err := DB.Exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_files BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END").Error; err != nil {
+	if err := db.Exec("CREATE TRIGGER fail_audit BEFORE INSERT ON audit_files BEGIN SELECT RAISE(ABORT, 'simulated write failure'); END").Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := record("nonce-2", "report-2"); err == nil {
 		t.Fatal("audit write failure was acknowledged")
 	}
 	count(&model.AuditReceipt{}, 1)
-	if err := DB.Exec("DROP TRIGGER fail_audit").Error; err != nil {
+	if err := db.Exec("DROP TRIGGER fail_audit").Error; err != nil {
 		t.Fatal(err)
 	}
 	if err := record("nonce-2", "report-2"); err != nil {
@@ -100,7 +99,7 @@ func TestAuditReceipts(t *testing.T) {
 	count(&model.AuditReceipt{}, 2)
 	count(&model.AuditFile{}, 2)
 
-	if err := DB.Create(&model.AuditReceipt{
+	if err := db.Create(&model.AuditReceipt{
 		Digest: "expired", ClaimID: "test", PayloadHash: "test",
 		CreatedAt: time.Now().Add(-25 * time.Hour),
 	}).Error; err != nil {

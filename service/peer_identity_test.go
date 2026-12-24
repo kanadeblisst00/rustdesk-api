@@ -17,9 +17,6 @@ func peerIdentityDB(t *testing.T) *gorm.DB {
 	if err := db.AutoMigrate(&model.Peer{}, &model.User{}, &model.UserToken{}); err != nil {
 		t.Fatal(err)
 	}
-	previous, previousJWT := DB, Jwt
-	DB, Jwt = db, nil
-	t.Cleanup(func() { DB, Jwt = previous, previousJWT })
 	return db
 }
 
@@ -69,7 +66,7 @@ func TestPeerConcurrentFirstReport(t *testing.T) {
 			}
 			results := make(chan error, 2)
 			for _, report := range reports {
-				go func() { results <- (&PeerService{}).ReportDevice(report) }()
+				go func() { results <- (&PeerService{db: db, sessions: &sessionStore{db: db}}).ReportDevice(report) }()
 			}
 			successes, conflicts := 0, 0
 			for range reports {
@@ -120,7 +117,7 @@ func TestPeerConcurrentFirstReport(t *testing.T) {
 
 func TestPeerUniqueID(t *testing.T) {
 	db := peerIdentityDB(t)
-	peers := &PeerService{}
+	peers := &PeerService{db: db, sessions: &sessionStore{db: db}}
 	first := &model.Peer{Id: "device-a", Uuid: "shared-uuid", UserId: 12, SessionBound: true}
 	second := &model.Peer{Id: "device-b", Uuid: "shared-uuid", UserId: 42, SessionBound: true}
 	for _, peer := range []*model.Peer{first, second} {

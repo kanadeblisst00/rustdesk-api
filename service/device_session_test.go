@@ -18,8 +18,6 @@ import (
 )
 
 func TestDeviceSessionOwnership(t *testing.T) {
-	previousDB, previousConfig, previousLogger, previousJWT := DB, Config, Logger, Jwt
-	t.Cleanup(func() { DB, Config, Logger, Jwt = previousDB, previousConfig, previousLogger, previousJWT })
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "devices.sqlite")+"?_busy_timeout=5000"),
 		&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 	if err != nil {
@@ -30,12 +28,13 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	DB, Config, Logger, Jwt = db, &config.Config{}, logrus.New(), jwt.NewJwt("", time.Hour)
-	Logger.SetOutput(io.Discard)
+	log := logrus.New()
+	log.SetOutput(io.Discard)
+	services := New(&config.Config{}, db, log, jwt.NewJwt("", time.Hour), nil)
 	if err := db.AutoMigrate(&model.Peer{}, &model.User{}, &model.UserToken{}, &model.LoginLog{}); err != nil {
 		t.Fatal(err)
 	}
-	users, peers := &UserService{}, &PeerService{}
+	users, peers := services.UserService, services.PeerService
 	first, second := &model.User{Username: "first"}, &model.User{Username: "second"}
 	if err := db.Create(&[]*model.User{first, second}).Error; err != nil {
 		t.Fatal(err)
