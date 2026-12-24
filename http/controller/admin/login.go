@@ -5,7 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
-	"github.com/lejianwen/rustdesk-api/v2/http/controller/api"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	apiReq "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
@@ -192,38 +192,19 @@ func (ct *Login) LoginOptions(c *gin.Context) {
 // @Router /admin/oidc/auth [post]
 func (ct *Login) OidcAuth(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
-	// o := &api.Oauth{}
-	// o.OidcAuth(c)
 	f := &apiReq.OidcAuthRequest{}
-	err := c.ShouldBindJSON(f)
-	if err != nil {
+	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-
-	err, state, verifier, nonce, url := service.AllService.OauthService.BeginAuth(f.Op)
+	challenge, err := service.AllService.OauthService.BeginLogin(service.LoginDevice{
+		WebAdmin: true, Op: f.Op, Id: f.Id, Uuid: f.Uuid, DeviceOs: f.DeviceInfo.Os, DeviceType: model.LoginLogClientWebAdmin,
+	})
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, err.Error()))
 		return
 	}
-
-	service.AllService.OauthService.SetOauthCache(state, &service.OauthCacheItem{
-		Action:     service.OauthActionTypeLogin,
-		WebAdmin:   true,
-		Op:         f.Op,
-		Id:         f.Id,
-		DeviceType: "webadmin",
-		// DeviceOs: ct.Platform(c),
-		DeviceOs: f.DeviceInfo.Os,
-		Uuid:     f.Uuid,
-		Verifier: verifier,
-		Nonce:    nonce,
-	}, 5*60)
-
-	response.Success(c, gin.H{
-		"code": state,
-		"url":  url,
-	})
+	response.Success(c, challenge)
 }
 
 // OidcAuthQuery
@@ -236,12 +217,11 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 // @Failure 500 {object} response.Response
 // @Router /admin/oidc/auth-query [get]
 func (ct *Login) OidcAuthQuery(c *gin.Context) {
-	o := &api.Oauth{}
-	u, ut := o.OidcAuthQueryPre(c, true)
-	if ut == nil {
+	result, ok := controller.PollLogin(c, service.AllService.UserService, true)
+	if !ok {
 		return
 	}
-	responseLoginSuccess(c, u, ut.Token)
+	responseLoginSuccess(c, result.User, result.Session.Token)
 }
 
 func responseLoginSuccess(c *gin.Context, u *model.User, token string) {
