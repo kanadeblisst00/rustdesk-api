@@ -3,13 +3,16 @@ package http
 import (
 	"io"
 	"log"
+	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/sirupsen/logrus"
 	"github.com/swaggo/swag"
 )
 
@@ -23,9 +26,10 @@ func TestRouteContracts(t *testing.T) {
 	if err := os.Chdir(".."); err != nil {
 		t.Fatal(err)
 	}
-	original, mode := global.Config, gin.Mode()
+	original, mode, logger := global.Config, gin.Mode(), global.Logger
+	global.Logger = logrus.New()
 	t.Cleanup(func() {
-		global.Config = original
+		global.Config, global.Logger = original, logger
 		gin.SetMode(mode)
 		if err := os.Chdir(dir); err != nil {
 			t.Error(err)
@@ -33,6 +37,16 @@ func TestRouteContracts(t *testing.T) {
 	})
 	global.Config.Gin.Mode = gin.TestMode
 	global.Config.Gin.TrustProxy = ""
+	resources := t.TempDir()
+	global.Config.Gin.ResourcesPath = resources
+	for _, name := range []string{"admin", "web", "web2"} {
+		if err := os.Mkdir(filepath.Join(resources, name), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(resources, name, "index.html"), []byte(name), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	expected := map[string]bool{}
 	for _, doc := range []struct {
 		exclude string
@@ -60,11 +74,13 @@ func TestRouteContracts(t *testing.T) {
 		}
 	}
 	param := regexp.MustCompile(`:(\w+)`)
-	for _, enabled := range []int{0, 1} {
+	for _, flags := range [][2]int{{0, 0}, {0, 1}, {1, 0}, {1, 1}} {
+		enabled, swagger := flags[0], flags[1]
 		global.Config.App.WebClient = enabled
-		global.Config.App.ShowSwagger = enabled
+		global.Config.App.ShowSwagger = swagger
 		actual := map[string]bool{}
-		for _, r := range newRouter().Routes() {
+		handler := newRouter()
+		for _, r := range handler.Routes() {
 			key := r.Method + " " + param.ReplaceAllString(r.Path, "{$1}")
 			actual[key] = true
 			if strings.HasPrefix(r.Path, "/api/") && !expected[key] {
@@ -82,9 +98,47 @@ func TestRouteContracts(t *testing.T) {
 				t.Errorf("missing %s", key)
 			}
 		}
-		for _, key := range []string{"GET /webclient/*filepath", "GET /webclient2/*filepath", "GET /webclient-config/index.js", "GET /swagger/*any", "GET /admin/swagger/*any"} {
+		for _, key := range []string{"GET /webclient/*filepath", "GET /webclient2/*filepath", "GET /webclient-config/index.js"} {
 			if actual[key] != (enabled == 1) {
 				t.Errorf("web=%d: unexpected registration for %s", enabled, key)
+			}
+		}
+		for _, key := range []string{"GET /swagger/*any", "GET /admin/swagger/*any"} {
+			if actual[key] != (swagger == 1) {
+				t.Errorf("swagger=%d: unexpected registration for %s", swagger, key)
+			}
+		}
+		get := func(path string, expected int) *httptest.ResponseRecorder {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+			if rec.Code != expected {
+				t.Errorf("%s flags %v returned %d, want %d", path, flags, rec.Code, expected)
+			}
+			return rec
+		}
+		if get("/", 302).Header().Get("Location") != "/_admin/" || get("/_admin/", 200).Body.String() != "admin" {
+			t.Error("admin entry point")
+		}
+		for _, path := range []string{"/webclient/", "/webclient2/", "/webclient-config/index.js"} {
+			if enabled == 1 {
+				get(path, 200)
+			} else {
+				get(path, 404)
+			}
+		}
+		for _, prefix := range []string{"/swagger/", "/admin/swagger/"} {
+			if swagger == 1 {
+				get(prefix+"index.html", 200)
+				get(prefix+"doc.json", 200)
+			} else {
+				get(prefix+"index.html", 404)
+			}
+		}
+		for _, name := range []string{"oauth_fail.html", "oauth_success.html"} {
+			rec := httptest.NewRecorder()
+			if err := handler.HTMLRender.Instance(name, gin.H{"message": "test"}).Render(rec); err != nil || rec.Body.Len() == 0 {
+				t.Fatalf("template %s: %v", name, err)
 			}
 		}
 	}
