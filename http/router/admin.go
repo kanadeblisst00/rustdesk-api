@@ -251,8 +251,8 @@ func MyBind(rg *gin.RouterGroup) {
 		rg.POST("/my/address_book/create", cont.Create)
 		rg.POST("/my/address_book/update", cont.Update)
 		rg.POST("/my/address_book/delete", cont.Delete)
-		rg.POST("/my/address_book/batchCreateFromPeers", cont.BatchCreateFromPeers)
-		rg.POST("/my/address_book/batchUpdateTags", cont.BatchUpdateTags)
+		rg.POST("/my/address_book/batchCreateFromPeers", (&admin.AddressBook{}).ImportMine)
+		rg.POST("/my/address_book/batchUpdateTags", (&admin.AddressBook{}).BatchUpdateTags)
 	}
 
 	{

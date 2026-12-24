@@ -1,7 +1,6 @@
 package service
 
 import (
-	"encoding/json"
 	"github.com/google/uuid"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
@@ -108,13 +107,4 @@ func (s *AddressBookService) RuleInfoById(u uint) *model.AddressBookCollectionRu
 func (s *AddressBookService) CheckCollectionOwner(uid uint, cid uint) bool {
 	p := s.CollectionInfoById(cid)
 	return p.UserId == uid
-}
-
-func (s *AddressBookService) BatchUpdateTags(abs []*model.AddressBook, tags []string) error {
-	ids := make([]uint, 0)
-	for _, ab := range abs {
-		ids = append(ids, ab.RowId)
-	}
-	tagsv, _ := json.Marshal(tags)
-	return s.db.Model(&model.AddressBook{}).Where("row_id in ?", ids).Update("tags", tagsv).Error
 }

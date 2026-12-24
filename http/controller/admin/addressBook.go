@@ -1,8 +1,6 @@
 package admin
 
 import (
-	"encoding/json"
-	_ "encoding/json"
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
@@ -94,33 +92,7 @@ func (ct *AddressBook) BatchCreate(c *gin.Context) {
 		f.CollectionId = 0
 	}
 
-	//创建标签
-	/*for _, fu := range f.UserIds {
-		if fu == 0 {
-			continue
-		}
-		for _, ft := range f.Tags {
-			exTag := service.AllService.TagService.InfoByUserIdAndNameAndCollectionId(fu, ft, 0)
-			if exTag.Id == 0 {
-				service.AllService.TagService.Create(&model.Tag{
-					UserId: fu,
-					Name:   ft,
-				})
-			}
-		}
-	}*/
-	ts := f.ToAddressBooks()
-	for _, t := range ts {
-		if t.UserId == 0 {
-			continue
-		}
-		ex := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(t.UserId, t.Id, t.CollectionId)
-		if ex.RowId == 0 {
-			service.AllService.AddressBookService.Create(t)
-		}
-	}
-
-	response.Success(c, nil)
+	respondBook(c, service.AllService.AddressBookService.BatchCreate(c.Request.Context(), f.ToAddressBooks()))
 }
 
 // List 列表
@@ -298,47 +270,43 @@ func (ct *AddressBook) ShareByWebClient(c *gin.Context) {
 // @Success 200 {object} response.Response
 // @Router /admin/address_book/batchCreateFromPeers [post]
 func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
+	ct.importPeers(c, service.Managed(0))
+}
+
+// @Tags my
+// @Summary 批量导入本人设备
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.BatchCreateFromPeersForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/my/address_book/batchCreateFromPeers [post]
+func (ct *AddressBook) ImportMine(c *gin.Context) {
+	ct.importPeers(c, personalScope(c))
+}
+func (ct *AddressBook) importPeers(c *gin.Context, scope service.OwnerScope) {
 	f := &admin.BatchCreateFromPeersForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
+	respondBook(c, service.AllService.AddressBookService.ImportPeers(c.Request.Context(), scope, f.UserId, f.CollectionId, f.PeerIds, f.Tags))
+}
 
-	if f.UserId == 0 {
-		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
+// @Tags my
+// @Summary 批量更新地址标签
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.BatchUpdateTagsForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/my/address_book/batchUpdateTags [post]
+func (ct *AddressBook) BatchUpdateTags(c *gin.Context) {
+	f := &admin.BatchUpdateTagsForm{}
+	if err := c.ShouldBindJSON(f); err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-
-	if f.CollectionId != 0 {
-		collection := service.AllService.AddressBookService.CollectionInfoById(f.CollectionId)
-		if collection.Id == 0 {
-			response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
-			return
-		}
-	}
-
-	pl := int64(len(f.PeerIds))
-	peers, queryErr := service.AllService.PeerService.List(c.Request.Context(), service.Managed(0), 1, uint(pl), service.PeerFilter{RowIDs: f.PeerIds})
-	if queryErr != nil {
-		respondMutation(c, queryErr)
-		return
-	}
-	if peers.Total == 0 || pl != peers.Total {
-		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
-		return
-	}
-
-	tags, _ := json.Marshal(f.Tags)
-	for _, peer := range peers.Peers {
-		ab := service.AllService.AddressBookService.FromPeer(peer)
-		ab.Tags = tags
-		ab.CollectionId = f.CollectionId
-		ab.UserId = f.UserId
-		ex := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(f.UserId, ab.Id, ab.CollectionId)
-		if ex.RowId != 0 {
-			continue
-		}
-		service.AllService.AddressBookService.Create(ab)
-	}
-	response.Success(c, nil)
+	owner := service.AllService.UserService.CurUser(c).Id
+	respondBook(c, service.AllService.AddressBookService.BatchUpdateTags(c.Request.Context(), owner, f.RowIds, f.Tags))
 }

@@ -52,10 +52,9 @@ func (s *AddressBookService) updateDefaultAddressBook(tx *gorm.DB, peers []*mode
 	}
 	// Bound IN clauses for SQLite's parameter limit and fetch only the fields
 	// needed to enrich new entries. All reads remain on the transaction.
-	const lookupBatchSize = 500
 	metadata := make(map[string]model.Peer, len(metadataIDs))
-	for start := 0; start < len(metadataIDs); start += lookupBatchSize {
-		end := min(start+lookupBatchSize, len(metadataIDs))
+	for start := 0; start < len(metadataIDs); start += bookLookupBatch {
+		end := min(start+bookLookupBatch, len(metadataIDs))
 		var devices []model.Peer
 		if err := tx.Select("id", "os", "username", "hostname").Where("id IN ?", metadataIDs[start:end]).Find(&devices).Error; err != nil {
 			return err
@@ -104,7 +103,7 @@ func (s *AddressBookService) updateDefaultAddressBook(tx *gorm.DB, peers []*mode
 	// Each row has multiple bound columns; keep inserts below SQLite's older
 	// 999-variable limit as well as PostgreSQL's larger limit.
 	if len(additions) > 0 {
-		if err := tx.CreateInBatches(additions, 25).Error; err != nil {
+		if err := tx.CreateInBatches(additions, bookInsertBatch).Error; err != nil {
 			return err
 		}
 	}
@@ -114,8 +113,8 @@ func (s *AddressBookService) updateDefaultAddressBook(tx *gorm.DB, peers []*mode
 			deletions = append(deletions, current.RowId)
 		}
 	}
-	for start := 0; start < len(deletions); start += lookupBatchSize {
-		end := min(start+lookupBatchSize, len(deletions))
+	for start := 0; start < len(deletions); start += bookLookupBatch {
+		end := min(start+bookLookupBatch, len(deletions))
 		if err := tx.Where("user_id = ? AND collection_id = 0 AND row_id IN ?", userID, deletions[start:end]).Delete(&model.AddressBook{}).Error; err != nil {
 			return err
 		}

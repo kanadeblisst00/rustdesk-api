@@ -19,14 +19,10 @@ func (scope OwnerScope) WithFilter(id int) OwnerScope {
 type PeerFilter struct {
 	ID, Hostname, UUIDs, Username, IP, Alias string
 	TimeAgo                                  int
-	RowIDs                                   []uint
 }
 
 func (s *PeerService) List(ctx context.Context, scope OwnerScope, page, size uint, f PeerFilter) (*model.PeerList, error) {
 	q := scope.apply(s.db.WithContext(ctx).Model(&model.Peer{}))
-	if f.RowIDs != nil {
-		q = q.Where("row_id IN ?", f.RowIDs)
-	}
 	if f.TimeAgo > 0 {
 		q = q.Where("last_online_time < ?", time.Now().Unix()-int64(f.TimeAgo))
 	}
@@ -71,7 +67,6 @@ func peerPage(q *gorm.DB, page, size uint) (*model.PeerList, error) {
 type AddressFilter struct {
 	ID, Username, Hostname string
 	CollectionID           *int
-	RowIDs                 []uint
 }
 
 func collectionFilter(q *gorm.DB, id *int) *gorm.DB {
@@ -83,9 +78,6 @@ func collectionFilter(q *gorm.DB, id *int) *gorm.DB {
 }
 func (s *AddressBookService) List(ctx context.Context, scope OwnerScope, page, size uint, f AddressFilter) (*model.AddressBookList, error) {
 	q := scope.apply(s.db.WithContext(ctx).Model(&model.AddressBook{}))
-	if f.RowIDs != nil {
-		q = q.Where("row_id IN ?", f.RowIDs)
-	}
 	if f.ID != "" {
 		q = q.Where("id LIKE ?", "%"+f.ID+"%")
 	}
