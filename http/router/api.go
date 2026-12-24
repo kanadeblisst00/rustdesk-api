@@ -52,13 +52,7 @@ func (r Routes) ApiInit(g *gin.Engine) {
 		frg.POST("/oidc/auth", o.OidcAuth)
 		// [method:GET] [uri:/api/oidc/auth-query?code=abc&id=xxxxx&uuid=xxxxx]
 		frg.GET("/oidc/auth-query", o.OidcAuthQuery)
-		//api/oauth/callback
-		frg.GET("/oauth/callback", o.OauthCallback)
-		frg.GET("/oauth/login", o.OauthCallback)
-		frg.GET("/oauth/msg", o.Message)
-
 		frg.GET("/oidc/callback", o.OauthCallback)
-		frg.GET("/oidc/login", o.OauthCallback)
 		frg.GET("/oidc/msg", o.Message)
 	}
 	{

@@ -28,6 +28,7 @@ func TestRouteContracts(t *testing.T) {
 		t.Fatal(err)
 	}
 	rt := &app.Runtime{Logger: logrus.New(), Validator: app.NewValidator("en")}
+	rt.Localizer = app.NewLocalizer("resources", "en")
 	rt.Services = service.New(&rt.Config, nil, rt.Logger, nil, nil)
 	mode := gin.Mode()
 	gin.SetMode(gin.TestMode)
@@ -53,7 +54,7 @@ func TestRouteContracts(t *testing.T) {
 	for _, doc := range []struct {
 		exclude string
 		count   int
-	}{{"admin", 40}, {"api", 113}} {
+	}{{"admin", 36}, {"api", 113}} {
 		parser := swag.New(swag.SetExcludedDirsAndFiles("http/controller/"+doc.exclude), swag.SetDebugger(log.New(io.Discard, "", 0)), swag.SetStrict(true))
 		if err := parser.ParseAPI(".", "cmd/apimain.go", 0); err != nil {
 			t.Fatal(err)
@@ -118,6 +119,16 @@ func TestRouteContracts(t *testing.T) {
 				t.Errorf("%s flags %v returned %d, want %d", path, flags, rec.Code, expected)
 			}
 			return rec
+		}
+		for _, path := range []string{"/api/oauth/callback", "/api/oauth/login", "/api/oauth/msg", "/api/oidc/login"} {
+			get(path, 404)
+		}
+		if !strings.Contains(get("/api/oidc/callback", 200).Body.String(), "/api/oidc/msg") {
+			t.Error("callback page is missing the localization script")
+		}
+		msg := get("/api/oidc/msg?lang=en&msg=OauthSuccess", 200)
+		if !strings.HasPrefix(msg.Header().Get("Content-Type"), "application/javascript") || !strings.Contains(msg.Body.String(), "msg = ") {
+			t.Error("callback localization did not return the message script")
 		}
 		if get("/", 302).Header().Get("Location") != "/_admin/" || get("/_admin/", 200).Body.String() != "admin" {
 			t.Error("admin entry point")

@@ -75,9 +75,6 @@ func (o *Oauth) OidcAuthQuery(c *gin.Context) {
 // @Success 200 {object} apiResp.LoginRes
 // @Failure 500 {object} response.ErrorResponse
 // @Router /oidc/callback [get]
-// @Router /oidc/login [get]
-// @Router /oauth/callback [get]
-// @Router /oauth/login [get]
 func (o *Oauth) OauthCallback(c *gin.Context) {
 	state := c.Query("state")
 	if state == "" {
@@ -114,7 +111,6 @@ type MessageParams struct {
 // @Param msg query string false "消息标识"
 // @Success 200 {string} string "JavaScript"
 // @Router /oidc/msg [get]
-// @Router /oauth/msg [get]
 func (o *Oauth) Message(c *gin.Context) {
 	mp := &MessageParams{}
 	if err := c.ShouldBindQuery(mp); err != nil {

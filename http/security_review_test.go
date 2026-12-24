@@ -75,6 +75,13 @@ func testSecurityReview(t *testing.T, rt *app.Runtime, db *gorm.DB, router *gin.
 			t.Fatalf("web authorization did not return a 64-character code: HTTP %d", start.Code)
 		}
 		codeQuery := "?code=" + url.QueryEscape(started.Code)
+		pending := call("GET", "/api/oidc/auth-query"+codeQuery+identity, "", "", ip, "")
+		var wait map[string]string
+		if err := json.Unmarshal(pending.Body.Bytes(), &wait); err != nil || pending.Code != stdhttp.StatusOK ||
+			pending.Header().Get("Cache-Control") != "no-store" || wait["error"] != "No authed oidc is found" ||
+			wait["message"] == "" || wait["access_token"] != "" {
+			t.Fatal("unexpected OIDC response while waiting for web confirmation")
+		}
 		confirmBody := fmt.Sprintf(`{"code":%q}`, started.Code)
 		if res := decode(t, call("POST", "/api/admin/oauth/confirm", confirmBody, memberToken, ip, "")); res.Code != 0 {
 			t.Fatalf("web confirmation failed: %d", res.Code)
