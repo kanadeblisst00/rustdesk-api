@@ -54,7 +54,7 @@ jobs:
         env:
           GOFLAGS: -mod=readonly
           RUSTDESK_TEST_POSTGRES_DSN: host=127.0.0.1 port=5432 user=postgres dbname=rustdesk_peer_test sslmode=disable
-        run: go test -race -count=1 -timeout=240s -run '^(TestPeer|TestDatabasePeer|TestDefaultAddressBookBatch|TestScopedRecords|TestPagination|TestServiceIsolation|TestOAuthLogin|TestSessionPassword|TestBook)' ./service ./cmd
+        run: go test -race -count=1 -timeout=240s -run '^(TestPeer|TestDatabase|TestDefaultAddressBookBatch|TestScopedRecords|TestPagination|TestServiceIsolation|TestOAuthLogin|TestSessionPassword|TestBook)' ./service ./internal/app ./cmd
 
   admin-frontend:
     runs-on: ubuntu-latest

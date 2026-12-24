@@ -9,7 +9,6 @@ import (
 
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
-	"gorm.io/gorm"
 )
 
 func tokenDigest(token string) string {
@@ -57,59 +56,4 @@ func (store *sessionStore) activeSession(s *model.UserToken, now int64) bool {
 	}
 	return jwtEnabled && s.JWTExpiresAt > now &&
 		hmac.Equal([]byte(s.JWTProof), []byte(jwtSessionProof(s, store.signer.Key)))
-}
-
-// MigrateSessionTokens backfills the digest and removes the plaintext column.
-// The caller runs this in the same transaction as the database version update.
-func MigrateSessionTokens(tx *gorm.DB, signer *jwt.Jwt) error {
-	columns, err := tx.Migrator().ColumnTypes(&model.UserToken{})
-	if err != nil {
-		return err
-	}
-	hasPlaintext := false
-	for _, column := range columns {
-		if column.Name() == "token" {
-			hasPlaintext = true
-			break
-		}
-	}
-	if !hasPlaintext {
-		return nil
-	}
-	const batchSize = 500
-	var after uint
-	for {
-		var oldRows []struct {
-			Id        uint
-			UserId    uint
-			Token     string
-			ExpiredAt int64
-		}
-		if err := tx.Table("user_tokens").Select("id", "user_id", "token", "expired_at").
-			Where("id > ?", after).Order("id").Limit(batchSize).Find(&oldRows).Error; err != nil {
-			return err
-		}
-		for _, row := range oldRows {
-			session := model.UserToken{UserId: row.UserId, ExpiredAt: row.ExpiredAt}
-			setSessionToken(&session, row.Token, signer)
-			if err := tx.Model(&model.UserToken{}).Where("id = ?", row.Id).UpdateColumns(map[string]any{
-				"token_digest":   session.TokenDigest,
-				"legacy_token":   session.LegacyToken,
-				"jwt_expires_at": session.JWTExpiresAt,
-				"jwt_proof":      session.JWTProof,
-				"expired_at":     session.ExpiredAt,
-			}).Error; err != nil {
-				return err
-			}
-			after = row.Id
-		}
-		if len(oldRows) < batchSize {
-			break
-		}
-	}
-	// SQLite requires indexes using a column to be removed before dropping it.
-	if err := tx.Exec("DROP INDEX IF EXISTS idx_user_tokens_token").Error; err != nil {
-		return err
-	}
-	return tx.Exec("ALTER TABLE user_tokens DROP COLUMN token").Error
 }

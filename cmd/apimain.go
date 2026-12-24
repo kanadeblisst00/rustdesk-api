@@ -14,16 +14,12 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
 	"github.com/lejianwen/rustdesk-api/v2/lib/logger"
 	"github.com/lejianwen/rustdesk-api/v2/lib/orm"
-	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/spf13/cobra"
 	"gorm.io/gorm"
 	gormlogger "gorm.io/gorm/logger"
 )
-
-const DatabaseVersion = 269
 
 // @title 管理系统API
 // @version 1.0
@@ -146,7 +142,7 @@ func (a *application) initialize() error {
 		BanDuration:      30 * time.Minute,
 	})
 	a.LoginLimiter.RegisterProvider(utils.B64StringCaptchaProvider{})
-	return a.DatabaseAutoUpdate()
+	return a.InitializeDatabase(a.DB)
 }
 
 func openDatabase(cfg *config.Config, logWriter gormlogger.Writer) (*gorm.DB, error) {
@@ -171,136 +167,4 @@ func openDatabase(cfg *config.Config, logWriter gormlogger.Writer) (*gorm.DB, er
 		return nil, fmt.Errorf("open %s database: %w", cfg.Gorm.Type, err)
 	}
 	return db, nil
-}
-
-func (a *application) DatabaseAutoUpdate() error {
-	version := DatabaseVersion
-
-	db := a.DB
-
-	var previous model.Version
-	if db.Migrator().HasTable(&model.Version{}) {
-		if err := db.Last(&previous).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return fmt.Errorf("读取数据库版本失败: %w", err)
-		}
-	}
-	if previous.Version >= uint(version) {
-		return nil
-	}
-	return a.Migrate(uint(version))
-}
-
-func (a *application) Migrate(version uint) error {
-	a.Logger.Info("Migrating....", version)
-	err := a.DB.AutoMigrate(
-		&model.Version{},
-		&model.User{},
-		&model.UserToken{},
-		&model.Tag{},
-		&model.AddressBook{},
-		&model.Group{},
-		&model.UserThird{},
-		&model.Oauth{},
-		&model.LoginLog{},
-		&model.ShareRecord{},
-		&model.AuditConn{},
-		&model.AuditFile{},
-		&model.AuditReceipt{},
-		&model.AddressBookCollection{},
-		&model.AddressBookCollectionRule{},
-		&model.ServerCmd{},
-		&model.DeviceGroup{},
-	)
-	if err != nil {
-		return fmt.Errorf("迁移数据库结构失败: %w", err)
-	}
-
-	var initialPassword string
-	err = a.DB.Transaction(func(tx *gorm.DB) error {
-		// Serialize data migrations and recheck the version after taking the lock.
-		lockSQL := "UPDATE versions SET id = id WHERE 1 = 0"
-		if tx.Dialector.Name() == "postgres" {
-			lockSQL = "LOCK TABLE versions IN SHARE ROW EXCLUSIVE MODE"
-		}
-		if err := tx.Exec(lockSQL).Error; err != nil {
-			return err
-		}
-		var previous model.Version
-		if err := tx.Last(&previous).Error; err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-			return err
-		}
-		if previous.Version >= version {
-			return nil
-		}
-		if err := service.MigratePeerIdentity(tx); err != nil {
-			return fmt.Errorf("迁移设备唯一标识失败: %w", err)
-		}
-		if previous.Id != 0 && previous.Version < 245 {
-			for _, query := range []string{
-				"update oauths set oauth_type = op",
-				"update oauths set issuer = 'https://accounts.google.com' where op = 'google'",
-				"update user_thirds set oauth_type = third_type, op = third_type",
-			} {
-				if err := tx.Exec(query).Error; err != nil {
-					return err
-				}
-			}
-			var googleBindings []model.UserThird
-			if err := tx.Where("oauth_type = ?", "google").Find(&googleBindings).Error; err != nil {
-				return err
-			}
-			for _, binding := range googleBindings {
-				if binding.UserId > 0 {
-					if err := tx.Model(&model.User{}).Where("id = ?", binding.UserId).Update("email", binding.OpenId).Error; err != nil {
-						return err
-					}
-				}
-			}
-		}
-		if previous.Id != 0 && previous.Version < 246 {
-			if err := tx.Exec("update oauths set issuer = 'https://accounts.google.com' where op = 'google' and issuer is null").Error; err != nil {
-				return err
-			}
-		}
-		if err := service.MigrateSessionTokens(tx, a.Jwt); err != nil {
-			return fmt.Errorf("迁移会话令牌摘要: %w", err)
-		}
-
-		if previous.Id == 0 {
-			localizer := a.Localizer("")
-			defaultName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "DefaultGroup"})
-			shareName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "ShareGroup"})
-			defaultGroup := &model.Group{Name: defaultName, Type: model.GroupTypeDefault}
-			if err := tx.Create(defaultGroup).Error; err != nil {
-				return err
-			}
-			if err := tx.Create(&model.Group{Name: shareName, Type: model.GroupTypeShare}).Error; err != nil {
-				return err
-			}
-
-			initialPassword = utils.RandomString(8)
-			if initialPassword == "" {
-				return errors.New("生成初始管理员密码失败")
-			}
-			passwordHash, err := utils.EncryptPassword(initialPassword)
-			if err != nil {
-				return err
-			}
-			isAdmin := true
-			if err := tx.Create(&model.User{
-				Username: "admin", Nickname: "Admin", Status: model.COMMON_STATUS_ENABLE,
-				IsAdmin: &isAdmin, GroupId: defaultGroup.Id, Password: passwordHash,
-			}).Error; err != nil {
-				return err
-			}
-		}
-		return tx.Create(&model.Version{Version: version}).Error
-	})
-	if err != nil {
-		return fmt.Errorf("保存数据库版本和初始数据失败: %w", err)
-	}
-	if initialPassword != "" {
-		a.Logger.Info("Admin Password Is: ", initialPassword)
-	}
-	return nil
 }
