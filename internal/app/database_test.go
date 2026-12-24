@@ -1,13 +1,17 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"io"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lejianwen/rustdesk-api/v2/internal/testdb"
+	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
+	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/sirupsen/logrus"
 	"golang.org/x/crypto/bcrypt"
@@ -21,7 +25,9 @@ func databaseApp(t *testing.T) (*Runtime, *gorm.DB) {
 	a.Logger = logrus.New()
 	a.Logger.SetOutput(io.Discard)
 	a.Localizer = func(string) *i18n.Localizer { return i18n.NewLocalizer(i18n.NewBundle(language.English), "en") }
-	return a, testdb.Open(t)
+	db := testdb.Open(t)
+	a.Services = service.New(&a.Config, db, a.Logger, jwt.NewJwt("", time.Hour), nil)
+	return a, db
 }
 
 func mustDB(t *testing.T, result *gorm.DB) {
@@ -199,6 +205,7 @@ func database269(t *testing.T) (*Runtime, *gorm.DB) {
 		t.Fatal(err)
 	}
 	mustDB(t, db.Exec("ALTER TABLE user_thirds ADD COLUMN third_type text NOT NULL DEFAULT ''"))
+	mustDB(t, db.Exec("ALTER TABLE user_tokens ADD COLUMN legacy_token boolean NOT NULL DEFAULT false"))
 	mustDB(t, db.Create(&model.Version{Version: 269}))
 	return a, db
 }
@@ -273,4 +280,93 @@ func TestDatabaseOAuthCutover(t *testing.T) {
 	if kept.Op != binding.Op || kept.OauthType != binding.OauthType || kept.UserId != u.Id || kept.OpenId != binding.OpenId || kept.Email != binding.Email {
 		t.Fatal("OAuth binding changed")
 	}
+}
+
+func TestDatabaseSessionCutover(t *testing.T) {
+	a, db := database269(t)
+	first, second := model.User{Username: "first"}, model.User{Username: "second"}
+	mustDB(t, db.Create(&[]*model.User{&first, &second}))
+	for _, id := range []string{"handover", "manual", "unbind"} {
+		mustDB(t, db.Create(&model.Peer{Id: id, Uuid: "same-uuid", UserId: first.Id, SessionBound: id != "manual"}))
+		mustDB(t, db.Exec(`INSERT INTO user_tokens (user_id,token_digest,device_id,device_uuid,expired_at,legacy_token)
+ VALUES (?,?,?,?,?,true)`, first.Id, strings.Repeat("a", 64), id, "same-uuid", time.Now().Add(time.Hour).Unix()))
+	}
+	users := a.Services.UserService
+	ctx := context.Background()
+	current := users.Issue(ctx, &second, &model.LoginLog{DeviceId: "handover", Uuid: "same-uuid"})
+	if current == nil {
+		t.Fatal("cannot issue current session")
+	}
+	checkOwner := func(id string, userID uint, bound bool) {
+		t.Helper()
+		var peer model.Peer
+		mustDB(t, db.Where("id = ?", id).First(&peer))
+		if peer.UserId != userID || peer.SessionBound != bound {
+			t.Fatalf("device %s owner=%d bound=%t", id, peer.UserId, peer.SessionBound)
+		}
+	}
+	unchanged := func() {
+		t.Helper()
+		countRows(t, db, &model.Version{}, 1)
+		countRows(t, db.Where("legacy_token"), &model.UserToken{}, 3)
+		if !db.Migrator().HasColumn("user_thirds", "third_type") {
+			t.Fatal("partial OAuth migration")
+		}
+		checkOwner("handover", first.Id, true)
+		checkOwner("unbind", first.Id, true)
+	}
+	if err := a.InitializeDatabase(db); err == nil || !strings.Contains(err.Error(), "3 active legacy") {
+		t.Fatalf("unexpected upgrade result %v", err)
+	}
+	unchanged()
+	mustDB(t, db.Exec("UPDATE user_tokens SET expired_at=? WHERE legacy_token", time.Now().Add(-time.Minute).Unix()))
+	restore := failVersionWrite(t, db)
+	if err := a.InitializeDatabase(db); err == nil || !strings.Contains(err.Error(), "injected version failure") {
+		t.Fatalf("missing injected failure %v", err)
+	}
+	restore()
+	unchanged()
+	parallelBoot(t, a, db)
+	if db.Migrator().HasColumn("user_tokens", "legacy_token") {
+		t.Fatal("legacy flag still present")
+	}
+	checkOwner("manual", first.Id, false)
+	checkOwner("handover", second.Id, true)
+	checkOwner("unbind", 0, false)
+	countRows(t, db, &model.UserToken{}, 4)
+	countRows(t, db, &model.LoginLog{}, 1)
+	countRows(t, db, &model.Version{}, 2)
+	if _, err := users.Authenticate(ctx, current.Token); err != nil {
+		t.Fatal("lost modern session")
+	}
+}
+
+func TestDatabaseJWTFrom270(t *testing.T) {
+	a, db := database269(t)
+	mustDB(t, db.Exec("ALTER TABLE user_thirds DROP COLUMN third_type"))
+	mustDB(t, db.Create(&model.Version{Version: 270}))
+	users := service.New(&a.Config, db, a.Logger, jwt.NewJwt("test-only", time.Hour), nil)
+	a.Services = users
+	u := model.User{Username: "jwt-user"}
+	mustDB(t, db.Create(&u))
+	session := users.UserService.Issue(context.Background(), &u, &model.LoginLog{})
+	if session == nil || session.JWTProof == "" {
+		t.Fatal("missing JWT session")
+	}
+	for _, field := range []string{"jwt_proof", "token_digest"} {
+		mustDB(t, db.Model(&model.UserToken{}).Where("id = ?", session.Id).UpdateColumn(field, "bad"))
+		if err := a.InitializeDatabase(db); err == nil || !strings.Contains(err.Error(), "invalid digest or JWT") {
+			t.Fatalf("unexpected result %v", err)
+		}
+		countRows(t, db, &model.Version{}, 2)
+		mustDB(t, db.Model(&model.UserToken{}).Where("id = ?", session.Id).UpdateColumns(map[string]any{"jwt_proof": session.JWTProof, "token_digest": session.TokenDigest}))
+	}
+	if err := a.InitializeDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	auth, err := users.UserService.Authenticate(context.Background(), session.Token)
+	if err != nil || auth.Session.JWTProof != session.JWTProof || auth.Session.ExpiredAt != session.ExpiredAt {
+		t.Fatal("changed JWT session")
+	}
+	countRows(t, db, &model.Version{}, 3)
 }

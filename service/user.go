@@ -292,7 +292,7 @@ func (us *UserService) TokenList(ctx context.Context, page, size uint, userID in
 	if userID > 0 {
 		q = q.Where("user_id = ?", userID)
 	}
-	q = q.Order("id DESC").Omit("JWTProof", "LegacyToken", "JWTExpiresAt")
+	q = q.Order("id DESC").Omit("JWTProof", "JWTExpiresAt")
 	var err error
 	res.Pagination, err = readPage(q, page, size, &res.UserTokens)
 	if err != nil {

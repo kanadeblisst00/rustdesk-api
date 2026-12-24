@@ -48,7 +48,8 @@ func (store *sessionStore) reconcileDeviceOwner(tx *gorm.DB, peer *model.Peer) e
 	now := time.Now().Unix()
 	var sessions []model.UserToken
 	if err := tx.Model(&model.UserToken{}).
-		Select("user_tokens.*").
+		Select("user_tokens.user_id", "user_tokens.device_id", "user_tokens.device_uuid",
+			"user_tokens.token_digest", "user_tokens.expired_at", "user_tokens.jwt_expires_at", "user_tokens.jwt_proof").
 		Joins("JOIN users ON users.id = user_tokens.user_id").
 		Where("device_id = ? AND device_uuid = ? AND expired_at >= ? AND users.status = ?",
 			peer.Id, peer.Uuid, now, model.COMMON_STATUS_ENABLE).

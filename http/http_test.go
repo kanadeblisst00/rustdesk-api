@@ -502,23 +502,23 @@ func TestAuthenticationRoutes(t *testing.T) {
 			}
 		}
 	})
-	t.Run("legacy token remains valid until its stored expiry", func(t *testing.T) {
+	t.Run("short opaque tokens cannot authorize or renew", func(t *testing.T) {
 		token := strings.Repeat("a", 32)
 		sum := sha256.Sum256([]byte(token))
 		legacy := model.UserToken{UserId: user.Id, TokenDigest: hex.EncodeToString(sum[:]),
-			LegacyToken: true, ExpiredAt: time.Now().Add(time.Minute).Unix()}
+			ExpiredAt: time.Now().Add(time.Minute).Unix()}
 		if err := db.Create(&legacy).Error; err != nil {
 			t.Fatal(err)
 		}
 		_, res := request(t, "GET", "/api/admin/user/current", "", token, "192.0.2.4", "")
-		auth, err := rt.Services.UserService.Authenticate(context.Background(), token)
-		if err != nil {
+		var stored model.UserToken
+		if err := db.First(&stored, legacy.Id).Error; err != nil {
 			t.Fatal(err)
 		}
-		stored := auth.Session
-		if res.Code != 0 || stored.ExpiredAt != legacy.ExpiredAt {
-			t.Fatalf("legacy token returned code %d, stored expiry %d, want %d", res.Code, stored.ExpiredAt, legacy.ExpiredAt)
+		if res.Code != stdhttp.StatusForbidden || stored.ExpiredAt != legacy.ExpiredAt {
+			t.Fatal("short token accepted or renewed")
 		}
+
 	})
 
 	t.Run("JWT sessions have independent revocation", func(t *testing.T) {

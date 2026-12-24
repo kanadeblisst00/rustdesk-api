@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"strings"
 
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
@@ -29,15 +28,11 @@ func setSessionToken(s *model.UserToken, token string, signer *jwt.Jwt) {
 		return
 	}
 	s.TokenDigest = tokenDigest(token)
-	s.LegacyToken = len(token) == 32
-	if strings.Count(token, ".") != 2 {
+	if signer == nil || len(signer.Key) == 0 {
 		return
 	}
 	// A JWT that cannot be verified under the configured key stays inactive.
 	s.JWTExpiresAt = -1
-	if signer == nil || len(signer.Key) == 0 {
-		return
-	}
 	id, expiry, err := signer.ParseSession(token)
 	if err == nil && id == s.UserId {
 		s.JWTExpiresAt = expiry
@@ -46,11 +41,15 @@ func setSessionToken(s *model.UserToken, token string, signer *jwt.Jwt) {
 	}
 }
 
+func (store *sessionStore) jwtEnabled() bool {
+	return store.signer != nil && len(store.signer.Key) > 0
+}
+
 func (store *sessionStore) activeSession(s *model.UserToken, now int64) bool {
 	if s.TokenDigest == "" || s.ExpiredAt < now {
 		return false
 	}
-	jwtEnabled := store.signer != nil && len(store.signer.Key) > 0
+	jwtEnabled := store.jwtEnabled()
 	if s.JWTExpiresAt == 0 {
 		return !jwtEnabled
 	}

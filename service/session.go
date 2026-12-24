@@ -18,11 +18,13 @@ type SignedIn struct {
 	Session *model.UserToken
 }
 
+const opaqueTokenBytes = 32
+
 var ErrInvalidSession = errors.New("NeedLogin")
 
 // Authenticate is read-only so optional authentication cannot extend a session.
 func (us *UserService) Authenticate(ctx context.Context, token string) (*SignedIn, error) {
-	if token == "" {
+	if token == "" || (!us.sessions.jwtEnabled() && len(token) != 2*opaqueTokenBytes) {
 		return nil, ErrInvalidSession
 	}
 	db := us.db.WithContext(ctx)
@@ -42,10 +44,10 @@ func (us *UserService) Authenticate(ctx context.Context, token string) (*SignedI
 
 // GenerateToken 生成token
 func (us *UserService) GenerateToken(u *model.User) string {
-	if len(us.sessions.signer.Key) > 0 {
+	if us.sessions.jwtEnabled() {
 		return us.sessions.signer.GenerateToken(u.Id)
 	}
-	var token [32]byte
+	var token [opaqueTokenBytes]byte
 	if _, err := cryptorand.Read(token[:]); err != nil {
 		return ""
 	}
@@ -167,7 +169,7 @@ func (us *UserService) userTokenDuration() time.Duration {
 
 func (us *UserService) refreshAccessToken(ctx context.Context, ut *model.UserToken) {
 	now := time.Now().Unix()
-	if ut.LegacyToken || !us.sessions.activeSession(ut, now) {
+	if !us.sessions.activeSession(ut, now) {
 		return
 	}
 	expiresAt := us.UserTokenExpireTimestamp()

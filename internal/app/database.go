@@ -14,7 +14,7 @@ import (
 
 const (
 	minimumDatabaseVersion = 269
-	DatabaseVersion        = 270
+	DatabaseVersion        = 271
 )
 
 func databaseModels() []any {
@@ -101,13 +101,7 @@ func (a *Runtime) InitializeDatabase(db *gorm.DB) error {
 				return err
 			}
 		}
-		if err := checkLocalPasswords(tx); err != nil {
-			return err
-		}
-		if err := checkOAuthBindings(tx); err != nil {
-			return err
-		}
-		if err := tx.Exec("ALTER TABLE user_thirds DROP COLUMN third_type").Error; err != nil {
+		if err := a.upgradeDatabase(tx, previous.Version); err != nil {
 			return err
 		}
 		return tx.Create(&model.Version{Version: DatabaseVersion}).Error
@@ -154,6 +148,9 @@ func validateDatabase(tx *gorm.DB, tables []string, version uint) error {
 			if !slices.Contains(columns, name) {
 				return fmt.Errorf("missing column %s.%s", stmt.Table, name)
 			}
+		}
+		if stmt.Table == "user_tokens" && slices.Contains(columns, "legacy_token") != (version < 271) {
+			return fmt.Errorf("user_tokens.legacy_token does not match version %d", version)
 		}
 		if stmt.Table == "user_tokens" && slices.Contains(columns, "token") {
 			return errors.New("unexpected plaintext user_tokens.token column")

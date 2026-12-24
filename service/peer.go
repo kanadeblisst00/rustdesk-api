@@ -41,7 +41,7 @@ func (ps *PeerService) ReportDevice(report *model.Peer) error {
 		if err != nil {
 			return err
 		}
-		return ps.sessions.reconcileDeviceOwner(tx, peer)
+		return ps.ReconcileSessionOwner(tx, peer)
 	})
 }
 
@@ -92,8 +92,14 @@ func (ps *PeerService) TouchReportedPeer(peer *model.Peer, ip string, now int64)
 		if err != nil {
 			return err
 		}
-		return ps.sessions.reconcileDeviceOwner(tx, current)
+		return ps.ReconcileSessionOwner(tx, current)
 	})
+}
+
+// ReconcileSessionOwner updates a locked device using the same session rules
+// during enrollment, heartbeat and database upgrades. Manual owners take priority.
+func (ps *PeerService) ReconcileSessionOwner(tx *gorm.DB, peer *model.Peer) error {
+	return ps.sessions.reconcileDeviceOwner(tx, peer)
 }
 
 // FindById 根据id查找
