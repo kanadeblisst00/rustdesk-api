@@ -10,6 +10,7 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"github.com/sirupsen/logrus"
+	"golang.org/x/crypto/bcrypt"
 	"golang.org/x/text/language"
 	"gorm.io/gorm"
 )
@@ -189,4 +190,34 @@ func TestDatabaseStructure(t *testing.T) {
 			countRows(t, db, &model.User{}, 0)
 		})
 	}
+}
+
+func TestDatabasePasswordFormats(t *testing.T) {
+	a, db := databaseApp(t)
+	if err := db.Migrator().CreateTable(databaseModels()...); err != nil {
+		t.Fatal(err)
+	}
+	mustDB(t, db.Create(&model.Version{Version: 269}))
+	hash, err := bcrypt.GenerateFromPassword([]byte("test-password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Repeat("a", 32)
+	for _, u := range []model.User{
+		{Username: "external"}, {Username: "local", Password: string(hash)},
+		{Username: "obsolete", Password: old}, {Username: "broken", Password: "unknown-format"},
+	} {
+		mustDB(t, db.Create(&u))
+	}
+	err = a.InitializeDatabase(db)
+	if err == nil || !strings.Contains(err.Error(), "bcrypt=1 empty=1 legacy=1 unknown=1") || strings.Contains(err.Error(), old) || strings.Contains(err.Error(), "obsolete") {
+		t.Fatalf("unexpected password report: %v", err)
+	}
+	countRows(t, db.Where("password = ?", old), &model.User{}, 1)
+	countRows(t, db, &model.Version{}, 1)
+	mustDB(t, db.Model(&model.User{}).Where("username IN ?", []string{"obsolete", "broken"}).Update("password", string(hash)))
+	if err := a.InitializeDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	countRows(t, db.Where("password = ?", ""), &model.User{}, 1)
 }

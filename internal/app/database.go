@@ -90,7 +90,10 @@ func (a *Runtime) InitializeDatabase(db *gorm.DB) error {
 		if previous.Id == 0 || previous.Version < minimumDatabaseVersion || previous.Version > DatabaseVersion {
 			return fmt.Errorf("unsupported database version %d (expected %d..%d)", previous.Version, minimumDatabaseVersion, DatabaseVersion)
 		}
-		return validateDatabase(tx, tables)
+		if err := validateDatabase(tx, tables); err != nil {
+			return err
+		}
+		return checkLocalPasswords(tx)
 	})
 	if err != nil {
 		return fmt.Errorf("database initialization failed: %w", err)

@@ -249,8 +249,7 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 	u := controller.CurrentUser(c)
 	// Verify the old password only when the account already has one set
 	if !ct.UserService.IsPasswordEmptyByUser(u) {
-		ok, _, err := utils.VerifyPassword(u.Password, f.OldPassword)
-		if err != nil || !ok {
+		if !utils.VerifyPassword(u.Password, f.OldPassword) {
 			response.Fail(c, 101, response.TranslateMsg(c, "OldPasswordError"))
 			return
 		}

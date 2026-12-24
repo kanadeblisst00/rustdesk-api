@@ -1,16 +1,9 @@
 package utils
 
 import (
-	"crypto/md5"
 	crand "crypto/rand"
-	"fmt"
 	"strings"
 )
-
-func Md5(str string) string {
-	t := md5.Sum(([]byte)(str))
-	return fmt.Sprintf("%x", t)
-}
 
 // RandomString 生成随机字符串
 func RandomString(n int) string {

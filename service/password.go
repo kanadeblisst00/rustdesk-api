@@ -62,23 +62,8 @@ func (us *UserService) InfoByUsernamePassword(ctx context.Context, username, pas
 			return &model.User{}
 		}
 	}
-	ok, newHash, err := utils.VerifyPassword(u.Password, password)
-	if err != nil || !ok {
+	if !utils.VerifyPassword(u.Password, password) {
 		return &model.User{}
-	}
-	if newHash != "" {
-		// A concurrent reset must not be overwritten by a legacy hash upgrade.
-		result := us.db.WithContext(ctx).Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).
-			Update("password", newHash)
-		if result.Error == nil && result.RowsAffected == 1 {
-			u.Password = newHash
-		} else if result.Error == nil {
-			current := us.InfoById(u.Id)
-			if valid, _, err := utils.VerifyPassword(current.Password, password); current.Id == 0 || err != nil || !valid {
-				return &model.User{}
-			}
-			return current
-		}
 	}
 	return u
 }

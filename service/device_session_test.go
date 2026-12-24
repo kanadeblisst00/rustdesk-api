@@ -11,7 +11,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
-	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"github.com/sirupsen/logrus"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -229,36 +228,19 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		}
 	})
 
-	t.Run("legacy password rehash compares the previous hash", func(t *testing.T) {
-		legacy := &model.User{Username: "legacy-password", Password: utils.Md5("legacy-secret" + "rustdesk-api")}
+	t.Run("obsolete password cannot log in or change on read", func(t *testing.T) {
+		legacy := &model.User{Username: "legacy-password", Password: "e9596dfb0ec80cf1929333917f850798"}
 		if err := db.Create(legacy).Error; err != nil {
 			t.Fatal(err)
 		}
-		newHash, err := utils.EncryptPassword("rotated-secret")
-		if err != nil {
+		if u := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret"); u.Id != 0 || users.InfoById(legacy.Id).Password != legacy.Password {
+			t.Fatal("obsolete credentials accepted or rewritten")
+		}
+		if err := users.ChangePassword(legacy, "reset-password"); err != nil {
 			t.Fatal(err)
 		}
-		// Simulate an upgrade that updates zero rows.
-		if err := db.Exec("CREATE TRIGGER rotate_legacy BEFORE UPDATE OF password ON users WHEN OLD.username = 'legacy-password' BEGIN SELECT RAISE(IGNORE); END").Error; err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = db.Exec("DROP TRIGGER IF EXISTS rotate_legacy").Error })
-		if user := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret"); user.Id != legacy.Id || user.Password != legacy.Password {
-			t.Fatal("failed compare-and-update returned an unsaved hash")
-		}
-		if err := db.Exec("DROP TRIGGER rotate_legacy").Error; err != nil {
-			t.Fatal(err)
-		}
-		upgraded := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret")
-		if upgraded.Id != legacy.Id || upgraded.Password == legacy.Password ||
-			users.InfoById(legacy.Id).Password != upgraded.Password {
-			t.Fatal("normal rehash did not persist the returned hash")
-		}
-		if err := db.Model(legacy).Update("password", newHash).Error; err != nil {
-			t.Fatal(err)
-		}
-		if user := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret"); user.Id != 0 {
-			t.Fatal("retired legacy password still authenticates")
+		if u := users.InfoByUsernamePassword(context.Background(), legacy.Username, "reset-password"); u.Id != legacy.Id {
+			t.Fatal("controlled reset failed")
 		}
 	})
 }

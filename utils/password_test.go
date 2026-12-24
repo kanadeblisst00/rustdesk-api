@@ -1,40 +1,18 @@
 package utils
 
-import (
-	"testing"
+import "testing"
 
-	"golang.org/x/crypto/bcrypt"
-)
-
-func TestVerifyPasswordMD5(t *testing.T) {
-	hash := Md5("secret" + "rustdesk-api")
-	ok, newHash, err := VerifyPassword(hash, "secret")
+func TestVerifyPassword(t *testing.T) {
+	hash, err := EncryptPassword("pass")
 	if err != nil {
-		t.Fatalf("md5 verify failed: %v", err)
+		t.Fatal(err)
 	}
-	if !ok || newHash == "" {
-		t.Fatalf("md5 migration failed")
+	if !VerifyPassword(hash, "pass") || VerifyPassword(hash, "wrong") {
+		t.Fatal("incorrect bcrypt result")
 	}
-	if bcrypt.CompareHashAndPassword([]byte(newHash), []byte("secret")) != nil {
-		t.Fatalf("invalid rehash")
-	}
-}
-
-func TestVerifyPasswordBcrypt(t *testing.T) {
-	b, _ := bcrypt.GenerateFromPassword([]byte("pass"), bcrypt.DefaultCost)
-	ok, newHash, err := VerifyPassword(string(b), "pass")
-	if err != nil || !ok || newHash != "" {
-		t.Fatalf("bcrypt verify failed")
-	}
-}
-
-func TestVerifyPasswordMigrate(t *testing.T) {
-	md5hash := Md5("mypass" + "rustdesk-api")
-	ok, newHash, err := VerifyPassword(md5hash, "mypass")
-	if err != nil || !ok || newHash == "" {
-		t.Fatalf("expected bcrypt rehash")
-	}
-	if bcrypt.CompareHashAndPassword([]byte(newHash), []byte("mypass")) != nil {
-		t.Fatalf("rehash not valid bcrypt")
+	for _, invalid := range []string{"", "bad-hash", "00000000000000000000000000000000"} {
+		if VerifyPassword(invalid, "pass") {
+			t.Fatal("unexpected non-bcrypt login")
+		}
 	}
 }
