@@ -15,17 +15,6 @@ import (
 type AddressBook struct {
 }
 
-// Detail 地址簿
-// @Tags 地址簿
-// @Summary 地址簿详情
-// @Description 地址簿详情
-// @Accept  json
-// @Produce  json
-// @Param id path int true "ID"
-// @Success 200 {object} response.Response{data=model.AddressBook}
-// @Failure 500 {object} response.Response
-// @Router /admin/address_book/detail/{id} [get]
-// @Security token
 func (ct *AddressBook) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
@@ -285,7 +274,7 @@ func (ct *AddressBook) Delete(c *gin.Context) {
 // @Param body body admin.ShareByWebClientForm true "地址簿信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/address_book/share [post]
+// @Router /admin/address_book/shareByWebClient [post]
 // @Security token
 func (ct *AddressBook) ShareByWebClient(c *gin.Context) {
 	f := &admin.ShareByWebClientForm{}
@@ -317,6 +306,14 @@ func (ct *AddressBook) ShareByWebClient(c *gin.Context) {
 	})
 }
 
+// @Tags address_book
+// @Summary 批量导入设备到地址簿
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.BatchCreateFromPeersForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/address_book/batchCreateFromPeers [post]
 func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	f := &admin.BatchCreateFromPeersForm{}
 	if err := c.ShouldBindJSON(f); err != nil {

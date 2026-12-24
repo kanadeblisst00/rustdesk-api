@@ -199,6 +199,14 @@ func (ct *AddressBook) Delete(c *gin.Context) {
 	response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 	return
 }
+// @Tags my
+// @Summary 批量导入本人设备
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.BatchCreateFromPeersForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/my/address_book/batchCreateFromPeers [post]
 func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	f := &admin.BatchCreateFromPeersForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -246,6 +254,14 @@ func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags my
+// @Summary 批量更新地址标签
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.BatchUpdateTagsForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/my/address_book/batchUpdateTags [post]
 func (ct *AddressBook) BatchUpdateTags(c *gin.Context) {
 	f := &admin.BatchUpdateTagsForm{}
 	if err := c.ShouldBindJSON(f); err != nil {

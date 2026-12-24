@@ -16,6 +16,13 @@ type Oauth struct {
 }
 
 // Info
+// @Tags oauth
+// @Summary 查询授权状态
+// @Produce json
+// @Security token
+// @Param code query string true "授权码"
+// @Success 200 {object} response.Response
+// @Router /admin/oauth/info [get]
 func (o *Oauth) Info(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	code := c.Query("code")
@@ -39,6 +46,14 @@ func (o *Oauth) Info(c *gin.Context) {
 	})
 }
 
+// @Tags oauth
+// @Summary 发起第三方账号绑定
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.BindOauthForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/oauth/bind [post]
 func (o *Oauth) ToBind(c *gin.Context) {
 	c.Header("Cache-Control", "no-store")
 	f := &adminReq.BindOauthForm{}
@@ -80,6 +95,14 @@ func (o *Oauth) ToBind(c *gin.Context) {
 }
 
 // Confirm 确认授权登录
+// @Tags oauth
+// @Summary 确认授权登录
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.OauthConfirmForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/oauth/confirm [post]
 func (o *Oauth) Confirm(c *gin.Context) {
 	j := &adminReq.OauthConfirmForm{}
 	err := c.ShouldBindJSON(j)
@@ -106,6 +129,14 @@ func (o *Oauth) Confirm(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags oauth
+// @Summary 确认绑定
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.OauthConfirmForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/oauth/bindConfirm [post]
 func (o *Oauth) BindConfirm(c *gin.Context) {
 	j := &adminReq.OauthConfirmForm{}
 	err := c.ShouldBindJSON(j)
@@ -141,6 +172,14 @@ func (o *Oauth) BindConfirm(c *gin.Context) {
 	response.Success(c, gin.H{"device_type": oauthCache.DeviceType})
 }
 
+// @Tags oauth
+// @Summary 解绑第三方账号
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.UnBindOauthForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/oauth/unbind [post]
 func (o *Oauth) Unbind(c *gin.Context) {
 	f := &adminReq.UnBindOauthForm{}
 	err := c.ShouldBindJSON(f)

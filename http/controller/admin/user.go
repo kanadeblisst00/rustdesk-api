@@ -177,7 +177,7 @@ func (ct *User) Delete(c *gin.Context) {
 // @Param body body admin.UserPasswordForm true "用户信息"
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /admin/user/updatePassword [post]
+// @Router /admin/user/changePwd [post]
 // @Security token
 func (ct *User) UpdatePassword(c *gin.Context) {
 	f := &admin.UserPasswordForm{}
@@ -268,7 +268,7 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 // @Produce  json
 // @Success 200 {object} response.Response{data=[]adResp.UserOauthItem}
 // @Failure 500 {object} response.Response
-// @Router /admin/user/myOauth [get]
+// @Router /admin/user/myOauth [post]
 // @Security token
 func (ct *User) MyOauth(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
@@ -295,6 +295,12 @@ func (ct *User) MyOauth(c *gin.Context) {
 }
 
 // groupUsers
+// @Tags user
+// @Summary 可见分组和成员
+// @Produce json
+// @Security token
+// @Success 200 {object} response.Response
+// @Router /admin/user/groupUsers [post]
 func (ct *User) GroupUsers(c *gin.Context) {
 	users := service.AllService.UserService
 	current := users.CurUser(c)
@@ -333,6 +339,13 @@ func (ct *User) GroupUsers(c *gin.Context) {
 }
 
 // Register
+// @Tags user
+// @Summary 注册账号
+// @Produce json
+// @Accept json
+// @Param body body admin.RegisterForm true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/user/register [post]
 func (ct *User) Register(c *gin.Context) {
 	if !global.Config.App.Register || global.Config.App.DisablePwdLogin {
 		response.Fail(c, 101, response.TranslateMsg(c, "RegisterClosed"))

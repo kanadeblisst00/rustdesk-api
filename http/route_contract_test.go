@@ -1,0 +1,91 @@
+package http
+
+import (
+	"io"
+	"log"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/swaggo/swag"
+)
+
+// Use the same two source sets as the release build. Checking only route
+// counts would miss a changed method, spelling, parameter name or prefix.
+func TestRouteContracts(t *testing.T) {
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(".."); err != nil {
+		t.Fatal(err)
+	}
+	original, mode := global.Config, gin.Mode()
+	t.Cleanup(func() {
+		global.Config = original
+		gin.SetMode(mode)
+		if err := os.Chdir(dir); err != nil {
+			t.Error(err)
+		}
+	})
+	global.Config.Gin.Mode = gin.TestMode
+	global.Config.Gin.TrustProxy = ""
+	expected := map[string]bool{}
+	for _, doc := range []struct {
+		exclude string
+		count   int
+	}{{"admin", 40}, {"api", 113}} {
+		parser := swag.New(swag.SetExcludedDirsAndFiles("http/controller/"+doc.exclude), swag.SetDebugger(log.New(io.Discard, "", 0)), swag.SetStrict(true))
+		if err := parser.ParseAPI(".", "cmd/apimain.go", 0); err != nil {
+			t.Fatal(err)
+		}
+		spec := parser.GetSwagger()
+		before := len(expected)
+		for path, op := range spec.Paths.Paths {
+			for method, present := range map[string]bool{"GET": op.Get != nil, "POST": op.Post != nil, "PUT": op.Put != nil, "DELETE": op.Delete != nil, "PATCH": op.Patch != nil} {
+				if present {
+					key := method + " " + spec.BasePath + path
+					if expected[key] {
+						t.Fatalf("duplicate operation %s", key)
+					}
+					expected[key] = true
+				}
+			}
+		}
+		if n := len(expected) - before; n != doc.count {
+			t.Errorf("excluding %s: %d operations, want %d", doc.exclude, n, doc.count)
+		}
+	}
+	param := regexp.MustCompile(`:(\w+)`)
+	for _, enabled := range []int{0, 1} {
+		global.Config.App.WebClient = enabled
+		global.Config.App.ShowSwagger = enabled
+		actual := map[string]bool{}
+		for _, r := range newRouter().Routes() {
+			key := r.Method + " " + param.ReplaceAllString(r.Path, "{$1}")
+			actual[key] = true
+			if strings.HasPrefix(r.Path, "/api/") && !expected[key] {
+				t.Errorf("undocumented %s", key)
+			}
+		}
+		optional := map[string]bool{"POST /api/shared-peer": true, "POST /api/server-config": true, "POST /api/server-config-v2": true}
+		for key := range expected {
+			if actual[key] != (enabled == 1 || !optional[key]) {
+				t.Errorf("web=%d: unexpected registration for %s", enabled, key)
+			}
+		}
+		for _, key := range []string{"GET /", "GET /_admin/*filepath", "GET /upload/*filepath"} {
+			if !actual[key] {
+				t.Errorf("missing %s", key)
+			}
+		}
+		for _, key := range []string{"GET /webclient/*filepath", "GET /webclient2/*filepath", "GET /webclient-config/index.js", "GET /swagger/*any", "GET /admin/swagger/*any"} {
+			if actual[key] != (enabled == 1) {
+				t.Errorf("web=%d: unexpected registration for %s", enabled, key)
+			}
+		}
+	}
+}

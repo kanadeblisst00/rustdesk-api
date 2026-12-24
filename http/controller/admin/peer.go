@@ -221,6 +221,14 @@ func (ct *Peer) BatchDelete(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags peer
+// @Summary 查询设备简要信息
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body admin.SimpleDataQuery true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/peer/simpleData [post]
 func (ct *Peer) SimpleData(c *gin.Context) {
 	f := &admin.SimpleDataQuery{}
 	if err := c.ShouldBindJSON(f); err != nil {

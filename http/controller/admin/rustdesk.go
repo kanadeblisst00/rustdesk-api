@@ -18,6 +18,12 @@ type RustdeskCmd struct {
 	Target string `json:"target"`
 }
 
+// @Tags rustdesk
+// @Summary 服务器命令列表
+// @Produce json
+// @Security token
+// @Success 200 {object} response.Response
+// @Router /admin/rustdesk/cmdList [get]
 func (r *Rustdesk) CmdList(c *gin.Context) {
 	q := &admin.PageQuery{}
 	if err := c.ShouldBindQuery(q); err != nil {
@@ -34,6 +40,14 @@ func (r *Rustdesk) CmdList(c *gin.Context) {
 	response.Success(c, res)
 }
 
+// @Tags rustdesk
+// @Summary 删除服务器命令
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body model.ServerCmd true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/rustdesk/cmdDelete [post]
 func (r *Rustdesk) CmdDelete(c *gin.Context) {
 	f := &model.ServerCmd{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -58,6 +72,14 @@ func (r *Rustdesk) CmdDelete(c *gin.Context) {
 	}
 	response.Success(c, nil)
 }
+// @Tags rustdesk
+// @Summary 创建服务器命令
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body model.ServerCmd true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/rustdesk/cmdCreate [post]
 func (r *Rustdesk) CmdCreate(c *gin.Context) {
 	f := &model.ServerCmd{}
 	if err := c.ShouldBindJSON(f); err != nil {
@@ -101,6 +123,14 @@ func (r *Rustdesk) CmdUpdate(c *gin.Context) {
 	response.Success(c, nil)
 }
 
+// @Tags rustdesk
+// @Summary 执行服务器命令
+// @Produce json
+// @Security token
+// @Accept json
+// @Param body body RustdeskCmd true "请求参数"
+// @Success 200 {object} response.Response
+// @Router /admin/rustdesk/sendCmd [post]
 func (r *Rustdesk) SendCmd(c *gin.Context) {
 	rc := &RustdeskCmd{}
 	if err := c.ShouldBindJSON(rc); err != nil {

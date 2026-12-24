@@ -20,8 +20,8 @@ type WebClient struct {
 // @Produce  json
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /server-config [get]
-// @Security token
+// @Router /server-config [post]
+// @Security BearerAuth
 func (i *WebClient) ServerConfig(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
 
@@ -97,8 +97,8 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 // @Produce  json
 // @Success 200 {object} response.Response
 // @Failure 500 {object} response.Response
-// @Router /server-config-v2 [get]
-// @Security token
+// @Router /server-config-v2 [post]
+// @Security BearerAuth
 func (i *WebClient) ServerConfigV2(c *gin.Context) {
 	response.Success(
 		c,
