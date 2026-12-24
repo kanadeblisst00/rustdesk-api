@@ -155,9 +155,26 @@
 * 参考`conf/config.yaml`配置文件，修改相关配置。
 * SQLite 是默认数据库。使用 PostgreSQL 时，将 `gorm.type` 设为 `postgresql`，并填写 `postgresql` 配置。
 * 先在 PostgreSQL 中创建应用数据库，并为应用账号授予在目标 schema 中创建、修改和读写表的权限。服务启动时会初始化或升级表结构。切换数据库引擎前，需另行备份和迁移已有业务数据。
-* 数据库版本 268 会把已保存的会话令牌转换为摘要。升级时先备份数据库并停止旧版本实例，再启动一个新版实例完成迁移。继续使用原 JWT 签名密钥可保留仍有效的 JWT 会话。旧版本回退需要使用升级前备份。
-* 数据库版本 269 为设备 ID 添加唯一约束，UUID 仍可由不同 ID 共用。升级前同样需要备份并停止旧版本实例。若历史数据有重复 ID（包括空 ID），启动会报错并保留设备、归属及原版本号，不会自动合并或删除。可用 `SELECT id, COUNT(*) FROM peers GROUP BY id HAVING COUNT(*) > 1;` 定位冲突，再核对设备 UUID、用户归属及对应会话，修正后重新启动。
 * 语言如果不设置默认为`zh-CN`
+
+### 升级到数据库版本 271
+
+SQLite 和 PostgreSQL 的空库会直接初始化到 271。已有库仅接受 269、270 或 271。非空库缺少版本记录、版本超出范围、缺列或设备 ID 唯一索引不正确时，服务会停止启动。不要手动改版本号。
+
+1. 先在备份副本上演练。低于 269 的库须先用冻结版本 `23a3e78` 升至 269。该版本保留了 `TestDatabaseMigrationAuditReceipts` 和 `TestDatabasePeerIdentityMigration`。用 `SELECT id, COUNT(*) FROM peers GROUP BY id HAVING COUNT(*) > 1` 排查重复设备 ID，逐项核对 UUID、归属和会话。不同 ID 可以共用 UUID。
+2. 在原版本处理预检报告的问题。旧 MD5 账号可通过原版本登录升级到 bcrypt，或使用原版本的 `reset-pwd`、`reset-admin-pwd` 重置。LDAP 和第三方账号可不设本地密码。核对 OAuth 绑定的用户、提供方、`op`、`oauth_type` 和 `open_id`。旧 32 字符会话须等到过期或在原版本撤销。
+3. 切换前停止旧实例写入，备份并验证能恢复。保留 JWT 签名密钥，启动一个新版实例。服务在同一事务中移除不再需要的 `user_thirds.third_type` 和 `user_tokens.legacy_token`，核对受旧会话影响的设备归属，最后写入 271。失败时整个事务回滚。
+4. 开放写入前，核对账号、组、绑定、有效会话、设备归属和地址簿可见范围。升级后如需回退，恢复配套的旧程序与升级前备份。若已产生新写入，先保全并核对新增数据。
+
+#### 客户端接口切换
+
+| 已移除 | 当前接口 |
+| --- | --- |
+| `GET /api/oauth/callback`、`GET /api/oauth/login`、`GET /api/oidc/login` | `GET /api/oidc/callback`。上线前核对身份提供方登记的完整回调地址 |
+| `GET /api/oauth/msg` | `GET /api/oidc/msg` |
+| `GET /api/user/info` | `POST /api/currentUser` |
+
+`GET /api/login-options` 只返回一个 `common-oidc/` 条目。没有可用提供方时返回 `["common-oidc/[]"]`。管理后台的登录选项和绑定接口保持不变。
 
 ### 环境变量
 环境变量和配置文件`conf/config.yaml`中的配置一一对应，变量名前缀是`RUSTDESK_API`
@@ -250,7 +267,7 @@
     ```bash
     go mod tidy
     #安装swag，如果不需要生成文档，可以不安装
-    go install github.com/swaggo/swag/cmd/swag@latest
+    go install github.com/swaggo/swag/cmd/swag@v1.16.3
     ```
 
 3. 编译后台前端，前端代码在[rustdesk-api-web](https://github.com/lejianwen/rustdesk-api-web)中
@@ -262,10 +279,11 @@
    git checkout --detach 3998c2a9213fcd047252776d0f0db33e6717026c
    sh ../../scripts/build-admin.sh .
    cp -ar dist/* ../admin/
+   cd ../..
    ```
 4. 运行
     ```bash
-    # 可选，使用 swag v1.16.3 更新两套 Swagger 文档
+    # 启用 Swagger 时，在项目根目录重新生成两套文档
     go generate generate_api.go
     # 启动服务
     go run ./cmd

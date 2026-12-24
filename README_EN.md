@@ -152,9 +152,27 @@ displaying data.Frontend code is available at [rustdesk-api-web](https://github.
 * Modify the configuration in `conf/config.yaml`. 
 * SQLite is the default. For PostgreSQL, set `gorm.type` to `postgresql` and fill in the `postgresql` settings.
 * Create the application database in PostgreSQL first. Grant the application role permission to create, modify, read, and write tables in the target schema. The service initializes or upgrades its tables at startup. Back up and migrate existing business data separately before changing database engines.
-* Database version 268 converts stored session tokens to digests. Back up the database, stop the old instances, and start one upgraded instance to run the migration. Keep the existing JWT signing key to preserve valid JWT sessions. To return to an older release, restore the pre-upgrade backup.
 * Language support: `en` and `zh-CN` are supported. The default is `zh-CN`.
 
+
+### Upgrading to database version 271
+
+Empty SQLite and PostgreSQL databases start at 271. Existing databases must be at 269, 270 or 271. Startup stops if a nonempty database has no version record, the version is unsupported, a required column is missing or the device ID index is invalid. Never edit the version number by hand.
+
+1. Rehearse on a restored backup. For versions below 269, first use the frozen build at `23a3e78` to reach 269. That revision includes `TestDatabaseMigrationAuditReceipts` and `TestDatabasePeerIdentityMigration`. Find duplicate IDs with `SELECT id, COUNT(*) FROM peers GROUP BY id HAVING COUNT(*) > 1` and review each device's UUID, owner and sessions. Different IDs can share a UUID.
+2. Resolve preflight errors on the previous release. For MD5 accounts, sign in on that release to upgrade to bcrypt or use its `reset-pwd` or `reset-admin-pwd` command. LDAP and external accounts can have no local password. Check each OAuth binding against the user, provider, `op`, `oauth_type` and `open_id`. Let 32-character sessions expire or revoke them on the previous release.
+3. Stop all old writers and verify a fresh backup can be restored. Keep the JWT signing key and start one upgraded instance. In one transaction the service drops `user_thirds.third_type` and `user_tokens.legacy_token` where applicable, reconciles ownership for devices affected by old sessions and records version 271. A failure rolls back the transaction.
+4. Before allowing writes, verify accounts, groups, bindings, valid sessions, device owners and address book visibility. To roll back after migration, restore the previous application and its matching backup. Preserve and reconcile any new writes first.
+
+#### Client API changes
+
+| Removed | Current endpoint |
+| --- | --- |
+| `GET /api/oauth/callback`, `GET /api/oauth/login`, `GET /api/oidc/login` | `GET /api/oidc/callback`. Verify the full callback URL registered with each provider before rollout |
+| `GET /api/oauth/msg` | `GET /api/oidc/msg` |
+| `GET /api/user/info` | `POST /api/currentUser` |
+
+`GET /api/login-options` returns just one `common-oidc/` entry. With no providers it returns `["common-oidc/[]"]`. Admin login options and account binding endpoints are unchanged.
 
 ### Environment Variables
 The environment variables correspond one-to-one with the configurations in the `conf/config.yaml` file. The prefix for variable names is `RUSTDESK_API`.
@@ -246,7 +264,7 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
     ```bash
     go mod tidy
     # Install Swag if you need to generate documentation; otherwise, you can skip this step
-    go install github.com/swaggo/swag/cmd/swag@latest
+    go install github.com/swaggo/swag/cmd/swag@v1.16.3
     ```
 
 3. Build the admin front-end (the front-end code is
@@ -259,11 +277,12 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
    git checkout --detach 3998c2a9213fcd047252776d0f0db33e6717026c
    sh ../../scripts/build-admin.sh .
    cp -ar dist/* ../admin/
+   cd ../..
    ```
 
 4. Run:
     ```bash
-   # Optionally regenerate both Swagger specifications with swag v1.16.3
+   # When serving Swagger, regenerate both specifications from the project root
    go generate generate_api.go
    # Start the API
    go run ./cmd
