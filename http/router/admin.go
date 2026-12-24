@@ -27,7 +27,6 @@ func Init(g *gin.Engine) {
 
 	adg.Use(middleware.BackendUserAuth())
 	adg.POST("/logout", (&admin.Login{}).Logout)
-	//FileBind(adg)
 	UserBind(adg)
 	GroupBind(adg)
 	TagBind(adg)
@@ -237,19 +236,6 @@ func ConfigBind(rg *gin.RouterGroup) {
 	aR.GET("/app", rs.AppConfig)
 
 }
-
-/*
-func FileBind(rg *gin.RouterGroup) {
-	aR := rg.Group("/file")
-	{
-		cont := &admin.File{}
-		aR.POST("/notify", cont.Notify)
-		aR.OPTIONS("/oss_token", nil)
-		aR.OPTIONS("/upload", nil)
-		aR.GET("/oss_token", cont.OssToken)
-		aR.POST("/upload", cont.Upload)
-	}
-}*/
 
 func MyBind(rg *gin.RouterGroup) {
 	{
