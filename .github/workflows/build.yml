@@ -77,14 +77,10 @@ jobs:
           node-version: '20'
 
       - name: build rustdesk-api-web
-        working-directory: rustdesk-api-web
         run: |
-          git apply ../patches/rustdesk-api-web-logout.patch ../patches/rustdesk-api-web-theme.patch
-          npm ci
-          node ../scripts/verify-admin-frontend.cjs .
-          npm run build
-          mkdir -p ../resources/admin/
-          cp -ar dist/* ../resources/admin/
+          sh scripts/build-admin.sh rustdesk-api-web
+          mkdir -p resources/admin/
+          cp -ar rustdesk-api-web/dist/. resources/admin/
 
       - name: Verify locked dependencies
         run: |

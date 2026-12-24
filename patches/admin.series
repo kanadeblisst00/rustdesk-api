@@ -1,0 +1,8 @@
+rustdesk-api-web-logout.patch
+admin/theme.patch
+admin/navigation.patch
+admin/translations.patch
+admin/authentication.patch
+admin/devices.patch
+admin/address-books.patch
+admin/administration.patch

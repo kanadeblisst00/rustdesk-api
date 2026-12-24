@@ -26,14 +26,11 @@
 
 ## 源码补丁与构建流程
 
-沿用仓库既有的固定上游提交加补丁方式，无需修改锁文件或新增依赖：
+1. 准备一份干净的 `lejianwen/rustdesk-api-web@3998c2a9213fcd047252776d0f0db33e6717026c` 工作目录。
+2. 在服务端仓库根目录运行以下命令。脚本按 `patches/admin.series` 的顺序检查并应用注销和各功能补丁，再执行 `npm ci`、前端校验和生产构建。开发镜像和 CI 共用这份清单。
 
-1. 上游基准：`lejianwen/rustdesk-api-web@3998c2a9213fcd047252776d0f0db33e6717026c`
-2. 依次应用：`patches/rustdesk-api-web-logout.patch`、`patches/rustdesk-api-web-theme.patch`
-3. 构建与校验：
    ```sh
-   npm ci
-   node scripts/verify-admin-frontend.cjs /absolute/path/to/rustdesk-api-web
-   npm run build
+   sh scripts/build-admin.sh /absolute/path/to/rustdesk-api-web
    ```
-4. 将生成的 `dist/` 同步至服务端 `resources/admin/`，运行服务端后访问 `/_admin/`。
+
+3. 将前端的 `dist/` 同步至服务端 `resources/admin/`，运行服务端后访问 `/_admin/`。

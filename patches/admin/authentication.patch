@@ -1,0 +1,756 @@
+diff --git a/src/components/auth-shell.vue b/src/components/auth-shell.vue
+new file mode 100644
+index 0000000..e417272
+--- /dev/null
++++ b/src/components/auth-shell.vue
+@@ -0,0 +1,94 @@
++<template>
++  <main class="auth-page">
++    <header class="auth-masthead">
++      <a href="#/login" class="wb-brand">
++        <span class="wb-brand-mark" aria-hidden="true">
++          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++            <rect x="2.5" y="3.5" width="19" height="13" rx="2.5"/>
++            <path d="M8 20.5h8M12 16.5v4"/>
++            <path d="M9.5 10l2-2 3 3"/>
++          </svg>
++        </span>
++        <span class="wb-brand-text">
++          <span class="wb-brand-name">RustDesk</span>
++          <span class="wb-brand-badge">{{ T('Workspace') }}</span>
++        </span>
++      </a>
++      <span class="auth-workspace-label">{{ appStore.setting.title }}</span>
++      <button
++        type="button"
++        class="wb-icon-btn"
++        :aria-label="T('Dark mode')"
++        :title="T('Dark mode')"
++        @click="isDark = !isDark"
++      >
++        <el-icon v-if="isDark"><el-icon-moon/></el-icon>
++        <el-icon v-else><el-icon-sunny/></el-icon>
++      </button>
++      <el-select :model-value="appStore.setting.lang" @change="appStore.changeLang" :aria-label="T('Language')">
++        <el-option v-for="(lang, key) in appStore.setting.langs" :key="key" :value="key" :label="lang.name"/>
++      </el-select>
++    </header>
++
++    <div class="auth-stage">
++      <section class="auth-story">
++        <p class="eyebrow">RUSTDESK · {{ T('Remote access') }}</p>
++        <h2>{{ T('A little closer.') }}<br><span>{{ T('From anywhere.') }}</span></h2>
++        <p class="auth-story-copy">{{ T('Your devices, your team, your own space. Everything you need to stay connected.') }}</p>
++
++        <div class="auth-topology" aria-hidden="true">
++          <div class="topology-head">
++            <span>RUSTDESK // CONTROL PLANE</span>
++            <span class="topology-live"><i></i>READY</span>
++          </div>
++          <div class="topology-nodes">
++            <div class="topology-node">
++              <el-icon><el-icon-monitor/></el-icon>
++              <span>{{ T('Workspace') }}</span>
++            </div>
++            <div class="topology-bridge">
++              <span>───</span>
++              <el-icon><el-icon-connection/></el-icon>
++              <span>───</span>
++            </div>
++            <div class="topology-node">
++              <el-icon><el-icon-cellphone/></el-icon>
++              <span>{{ T('Devices') }}</span>
++            </div>
++          </div>
++        </div>
++
++        <div class="auth-features">
++          <span>01 <b>{{ T('Connect') }}</b></span>
++          <span>02 <b>{{ T('Organize') }}</b></span>
++          <span>03 <b>{{ T('Collaborate') }}</b></span>
++        </div>
++      </section>
++
++      <section class="auth-panel">
++        <div class="auth-card">
++          <p class="eyebrow">{{ T('Your workspace awaits') }}</p>
++          <h1>{{ title }}</h1>
++          <p class="auth-intro">{{ T('One place for all your connections.') }}</p>
++          <slot/>
++        </div>
++        <p class="auth-note">{{ T('Your workspace. Your control.') }}</p>
++      </section>
++    </div>
++
++    <footer class="auth-footer">
++      <span>RustDesk {{ T('Workspace') }}</span>
++      <span>{{ T('Remote access, thoughtfully organized.') }}</span>
++    </footer>
++  </main>
++</template>
++
++<script setup>
++import { useDark } from '@vueuse/core'
++import { useAppStore } from '@/store/app'
++import { T } from '@/utils/i18n'
++
++defineProps({ title: { type: String, required: true } })
++const appStore = useAppStore()
++const isDark = useDark()
++</script>
+diff --git a/src/components/changePwdDialog.vue b/src/components/changePwdDialog.vue
+index 0c9bf83..a14e780 100644
+--- a/src/components/changePwdDialog.vue
++++ b/src/components/changePwdDialog.vue
+@@ -1,4 +1,4 @@
+ <template>
+-  <el-dialog v-model="v" width="50%" :show-close="false">
+-    <el-form ref="cpwd" :model="changePwdForm" :rules="chagePwdRules" label-width="150px" label-position="left" style="margin-top: 20px">
++  <el-dialog v-model="v" :title="T('ChangePassword')" width="460px">
++    <el-form ref="cpwd" :model="changePwdForm" :rules="chagePwdRules" label-position="top">
+       <el-form-item :label="T('OldPassword')" prop="old_password">
+@@ -12,5 +12,7 @@
+       </el-form-item>
+-      <el-form-item>
+-        <el-button @click="cancelChangePwd">{{ T('Cancel') }}</el-button>
+-        <el-button type="primary" @click="changePassword">{{ T('Confirm') }}</el-button>
++      <el-form-item style="margin-bottom: 0; padding-top: 12px; border-top: 1px solid var(--ui-line);">
++        <div style="display: flex; justify-content: flex-end; gap: 8px; width: 100%;">
++          <el-button @click="cancelChangePwd">{{ T('Cancel') }}</el-button>
++          <el-button type="primary" @click="changePassword">{{ T('Confirm') }}</el-button>
++        </div>
+       </el-form-item>
+diff --git a/src/views/login/login.vue b/src/views/login/login.vue
+index f4b104f..7a28e3b 100644
+--- a/src/views/login/login.vue
++++ b/src/views/login/login.vue
+@@ -1,42 +1,40 @@
+ <template>
+-  <div class="login-container">
+-    <div class="login-card">
+-      <img src="@/assets/logo.png" alt="logo" class="login-logo"/>
+-
+-      <el-form v-if="!disablePwd" label-position="top" class="login-form">
+-        <el-form-item :label="T('Username')">
+-          <el-input v-model="form.username" type="username" class="login-input"></el-input>
+-        </el-form-item>
+-
+-        <el-form-item :label="T('Password')">
+-          <el-input v-model="form.password" type="password" @keyup.enter.native="login" show-password
+-                    class="login-input"></el-input>
+-        </el-form-item>
+-        <el-form-item :label="T('Captcha')" v-if="captchaCode">
+-          <el-input v-model="form.captcha" @keyup.enter.native="login"  class="login-input captcha-input">
+-            <template #append>
+-              <img :src="captchaCode.b64" @click="loadCaptcha" class="captcha" alt="captcha"/>
+-            </template>
+-          </el-input>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button @click="login" type="primary" class="login-button">{{ T('Login') }}</el-button>
+-          <el-button v-if="allowRegister" @click="register" class="login-button">{{ T('Register') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-
+-      <div class="divider" v-if="options.length > 0 && !disablePwd">
+-        <span>{{ T('or login in with') }}</span>
+-      </div>
++  <auth-shell :title="T('Login')">
++    <el-form v-if="!disablePwd" label-position="top" class="login-form" @submit.prevent="login">
++      <el-form-item :label="T('Username')">
++        <el-input v-model="form.username" autocomplete="username" class="login-input"></el-input>
++      </el-form-item>
++
++      <el-form-item :label="T('Password')">
++        <el-input v-model="form.password" type="password" autocomplete="current-password" show-password
++                  class="login-input"></el-input>
++      </el-form-item>
++      <el-form-item :label="T('Captcha')" v-if="captchaCode">
++        <el-input v-model="form.captcha" class="login-input captcha-input">
++          <template #append>
++            <button type="button" class="captcha-refresh" :aria-label="T('Refresh') + ' ' + T('Captcha')" @click="loadCaptcha">
++              <img :src="captchaCode.b64" class="captcha" :alt="T('Captcha')"/>
++            </button>
++          </template>
++        </el-input>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button native-type="submit" :loading="submitting" type="primary" class="login-button">{{ T('Login') }}</el-button>
++        <el-button v-if="allowRegister" @click="register" class="login-button">{{ T('Register') }}</el-button>
++      </el-form-item>
++    </el-form>
++
++    <div class="auth-divider" v-if="options.length > 0 && !disablePwd">
++      <span>{{ T('or login in with') }}</span>
++    </div>
+
+-      <div class="oidc-options">
+-        <div v-for="(option, index) in options" :key="index" class="oidc-option">
+-          <el-button @click="handleOIDCLogin(option.name)" class="oidc-btn">
+-            <img :src="getProviderImage(option.name)" alt="provider" class="oidc-icon"/>
+-            <span>{{ T(option.name) }}</span>
+-          </el-button>
+-        </div>
++    <div class="oidc-options">
++      <div v-for="option in options" :key="option.name" class="oidc-option">
++        <el-button @click="handleOIDCLogin(option.name)" class="oidc-btn">
++          <img :src="getProviderImage(option.name)" alt="" class="oidc-icon"/>
++          <span>{{ T(option.name) }}</span>
++        </el-button>
+       </div>
+     </div>
+-  </div>
++  </auth-shell>
+ </template>
+@@ -44,2 +42,3 @@
+ <script setup>
++  import AuthShell from '@/components/auth-shell.vue'
+   import { reactive, onMounted, ref } from 'vue'
+@@ -85,5 +84,10 @@
+   const redirect = route.query?.redirect
++  const submitting = ref(false)
+   const login = async () => {
++    if (submitting.value) return
++    if (!form.username.trim() || !form.password) return ElMessage.warning(T('Enter your username and password'))
++    submitting.value = true
+     const res = await userStore.login(form).catch(e => e)
+-    if (!res.code) {
++    submitting.value = false
++    if (res && res.token) {
+       ElMessage.success(T('LoginSuccess'))
+@@ -92,3 +96,3 @@
+     }
+-    if (res.code === 110) {
++    if (res?.code === 110) {
+       // need captcha
+@@ -100,3 +104,3 @@
+     const captchaRes = await captcha().catch(_ => false)
+-    console.log(captchaRes)
++    if (!captchaRes?.data?.captcha) return
+     captchaCode.value = captchaRes.data.captcha
+@@ -169,129 +173 @@
+ </script>
+-
+-<style scoped lang="scss">
+-.login-container {
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding: 20px;
+-  box-sizing: border-box;
+-}
+-
+-.login-card {
+-  width: 360px;
+-  background-color: #283342;
+-  padding: 40px;
+-  border-radius: 8px;
+-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+-  text-align: center;
+-}
+-
+-h1 {
+-  margin-bottom: 20px;
+-  font-size: 24px;
+-  font-weight: bold;
+-}
+-
+-.login-form {
+-  margin-bottom: 20px;
+-}
+-
+-.login-input {
+-  width: 100%;
+-  .captcha{
+-    cursor: pointer;
+-    width: 150px;
+-  }
+-}
+-.captcha-input{
+-  :deep(.el-input-group__append) {
+-    border-radius: 5px;
+-    padding: 0;
+-    overflow: hidden;
+-  }
+-}
+-
+-.login-button {
+-  width: 100%;
+-  height: 40px;
+-  margin-bottom: 20px;
+-  margin-left: 0;
+-}
+-
+-.divider {
+-  display: flex;
+-  align-items: center;
+-  margin: 20px 0;
+-  font-size: 14px;
+-  color: #888;
+-
+-  &::before,
+-  &::after {
+-    content: '';
+-    flex: 1;
+-    height: 1px;
+-    background-color: #ddd;
+-  }
+-
+-  &::before {
+-    margin-right: 10px;
+-  }
+-
+-  &::after {
+-    margin-left: 10px;
+-  }
+-}
+-
+-.oidc-options {
+-  display: flex;
+-  flex-direction: column;
+-  gap: 10px;
+-}
+-
+-.oidc-btn {
+-  display: flex;
+-  align-items: center;
+-  justify-content: center;
+-  gap: 10px;
+-  width: 100%;
+-  height: 50px;
+-  background-color: white;
+-  border: 1px solid #ddd;
+-  border-radius: 4px;
+-  color: black;
+-  font-size: 14px;
+-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+-}
+-
+-.oidc-icon {
+-  width: 24px;
+-  height: 24px;
+-  margin-right: 10px;
+-}
+-
+-.login-logo {
+-  width: 80px;
+-  height: 80px;
+-  margin: 0 auto 20px;
+-  display: block;
+-}
+-
+-.el-form-item {
+-  ::v-deep(.el-form-item__label) {
+-    color: #fff;
+-  }
+-
+-  .el-input {
+-    ::v-deep(.el-input__wrapper) {
+-      border: 1px solid rgba(255, 255, 255, 0.1);
+-      background: transparent;
+-    }
+-
+-    ::v-deep(input) {
+-      color: #fff;
+-    }
+-  }
+-}
+-</style>
+\ No newline at end of file
+diff --git a/src/views/oauth/bind.vue b/src/views/oauth/bind.vue
+index b87aba0..8b63296 100644
+--- a/src/views/oauth/bind.vue
++++ b/src/views/oauth/bind.vue
+@@ -1,22 +1,17 @@
+ <template>
+-  <div class="oauth">
+-    <el-card class="card">
+-      <h2>{{ T('OauthBinding') }}</h2>
+-      <el-form class="info" label-width="100px">
+-        <el-form-item :label="T('Op')">
+-          <div class="impt">{{ oauthInfo.op }}</div>
+-        </el-form-item>
+-        <el-form-item :label="T('ThirdName')">
+-          <div class="impt">{{ oauthInfo.third_name }}</div>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" v-if="!resStatus" type="success" size="large" @click="toConfirm">{{ T('Bind') }}</el-button>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" size="large" @click="out">{{ T('Close') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-      {{ T('OauthCloseNote') }}
+-    </el-card>
+-  </div>
++  <auth-shell :title="T('OauthBinding')">
++    <el-form label-position="top">
++      <el-form-item :label="T('Op')">
++        <div class="auth-detail">{{ oauthInfo.op || '—' }}</div>
++      </el-form-item>
++      <el-form-item :label="T('ThirdName')">
++        <div class="auth-detail">{{ oauthInfo.third_name || '—' }}</div>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button v-if="!resStatus" type="primary" @click="toConfirm">{{ T('Bind') }}</el-button>
++        <el-button @click="out">{{ T('Close') }}</el-button>
++      </el-form-item>
++    </el-form>
++    <p class="auth-note">{{ T('OauthCloseNote') }}</p>
++  </auth-shell>
+ </template>
+@@ -24,4 +19,5 @@
+ <script setup>
+-  import { ref, onMounted } from 'vue'
+-  import { info, confirm, bindConfirm } from '@/api/oauth'
++  import AuthShell from '@/components/auth-shell.vue'
++  import { ref } from 'vue'
++  import { info, bindConfirm } from '@/api/oauth'
+   import { useRoute, useRouter } from 'vue-router'
+@@ -53,3 +49,2 @@
+         ElMessage.success(T('OperationSuccess'))
+-        //后台登录
+         router.push('/')
+@@ -61,3 +56,2 @@
+       }
+-
+     }
+@@ -68,35 +62 @@
+ </script>
+-
+-<style scoped lang="scss">
+-.oauth {
+-  width: 100vw;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding-top: 25vh;
+-  box-sizing: border-box;
+-
+-  .card {
+-    max-width: 500px;
+-    background-color: #283342;
+-    color: #fff;
+-    border: none;
+-    margin: 0 auto;
+-    text-align: center;
+-
+-    .info {
+-      display: block;
+-      line-height: 30px;
+-      margin-bottom: 50px;
+-
+-      ::v-deep(.el-form-item__label) {
+-        color: #fff;
+-      }
+-    }
+-
+-    .impt {
+-      font-weight: bold;
+-      font-size: 20px;
+-    }
+-  }
+-}
+-</style>
+diff --git a/src/views/oauth/index.vue b/src/views/oauth/index.vue
+index 1c11760..ba5dbe4 100644
+--- a/src/views/oauth/index.vue
++++ b/src/views/oauth/index.vue
+@@ -1,25 +1,19 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toAdd">{{ T('Add') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border>
+-        <el-table-column prop="id" label="ID" align="center"/>
+-        <el-table-column prop="op" :label="T('IdP')" align="center"/>
+-        <el-table-column prop="oauth_type" :label="T('Type')" align="center"/>
+-        <el-table-column prop="auto_register" :label="T('AutoRegister')" align="center"/>
+-        <el-table-column prop="pkce_enable" :label="T('PkceEnable')" align="center"/>
+-        <el-table-column prop="pkce_method" :label="T('PkceMethod')" align="center"/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center">
++<resource-workbench :total="listRes.total">
++
++ <template #actions><el-button type="primary" @click="handlerQuery">{{ T('Refresh') }}</el-button>
++<el-button type="primary" @click="toAdd">{{ T('Add') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading">
++        <el-table-column prop="id" label="ID" align="left"/>
++        <el-table-column prop="op" :label="T('IdP')" align="left"/>
++        <el-table-column prop="oauth_type" :label="T('Type')" align="left"/>
++        <el-table-column prop="auto_register" :label="T('AutoRegister')" align="left"/>
++        <el-table-column prop="pkce_enable" :label="T('PkceEnable')" align="left"/>
++        <el-table-column prop="pkce_method" :label="T('PkceMethod')" align="left"/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="left"/>
++        <el-table-column :label="T('Actions')" align="left">
+           <template #default="{row}">
+-            <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -27,5 +21,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -35,6 +27,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-    <el-dialog v-model="formVisible" :title="!formData.id?T('Create') :T('Update')" width="800">
+-      <el-form class="dialog-form" ref="form" :model="formData" :rules="rules" label-width="120px">
++      </el-pagination></template>
++ <template #dialogs><el-dialog v-model="formVisible" :title="!formData.id?T('Create') :T('Update')" width="800">
++      <el-form class="dialog-form" ref="form" :model="formData" :rules="rules"  label-position="top">
+         <el-form-item label="Type" prop="oauth_type">
+@@ -98,4 +89,4 @@
+       </el-form>
+-    </el-dialog>
+-  </div>
++    </el-dialog></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/oauth/login.vue b/src/views/oauth/login.vue
+index dd570dc..c3e82fd 100644
+--- a/src/views/oauth/login.vue
++++ b/src/views/oauth/login.vue
+@@ -1,22 +1,17 @@
+ <template>
+-  <div class="oauth">
+-    <el-card class="card">
+-      <h2>{{ T('OauthLogining') }}</h2>
+-      <el-form class="info" label-width="100px">
+-        <el-form-item :label="T('Device')">
+-          <div class="impt">{{ oauthInfo.device_name }}</div>
+-        </el-form-item>
+-        <el-form-item label="ID">
+-          <div class="impt">{{ oauthInfo.id }}</div>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" v-if="!resStatus" type="success" size="large" @click="toConfirm">{{ T('ConfirmOauth') }}</el-button>
+-        </el-form-item>
+-        <el-form-item label-width="0">
+-          <el-button style="width: 100%" size="large" @click="out">{{ T('Close') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-      {{ T('OauthCloseNote') }}
+-    </el-card>
+-  </div>
++  <auth-shell :title="T('OauthLogining')">
++    <el-form label-position="top">
++      <el-form-item :label="T('Device')">
++        <div class="auth-detail">{{ oauthInfo.device_name || '—' }}</div>
++      </el-form-item>
++      <el-form-item label="ID">
++        <div class="auth-detail">{{ oauthInfo.id || '—' }}</div>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button v-if="!resStatus" type="primary" @click="toConfirm">{{ T('ConfirmOauth') }}</el-button>
++        <el-button @click="out">{{ T('Close') }}</el-button>
++      </el-form-item>
++    </el-form>
++    <p class="auth-note">{{ T('OauthCloseNote') }}</p>
++  </auth-shell>
+ </template>
+@@ -24,5 +19,6 @@
+ <script setup>
+-  import { ref, onMounted } from 'vue'
++  import AuthShell from '@/components/auth-shell.vue'
++  import { ref } from 'vue'
+   import { info, confirm } from '@/api/oauth'
+-  import { useRoute, useRouter } from 'vue-router'
++  import { useRoute } from 'vue-router'
+   import { ElMessage } from 'element-plus'
+@@ -32,7 +28,3 @@
+   const route = useRoute()
+-  const router = useRouter()
+   const code = route.params?.code
+-  if (!code) {
+-    // router.push('/')
+-  }
+   const getInfo = async () => {
+@@ -41,4 +33,2 @@
+       oauthInfo.value = res.data
+-    } else {
+-      // router.push('/')
+     }
+@@ -60,37 +50,2 @@
+   }
+-
+ </script>
+-
+-<style scoped lang="scss">
+-.oauth {
+-  width: 100vw;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding-top: 25vh;
+-  box-sizing: border-box;
+-
+-  .card {
+-    max-width: 500px;
+-    background-color: #283342;
+-    color: #fff;
+-    border: none;
+-    margin: 0 auto;
+-    text-align: center;
+-
+-    .info {
+-      display: block;
+-      line-height: 30px;
+-      margin-bottom: 50px;
+-
+-      ::v-deep(.el-form-item__label) {
+-        color: #fff;
+-      }
+-    }
+-
+-    .impt {
+-      font-weight: bold;
+-      font-size: 20px;
+-    }
+-  }
+-}
+-</style>
+diff --git a/src/views/register/index.vue b/src/views/register/index.vue
+index 5620feb..fe60565 100644
+--- a/src/views/register/index.vue
++++ b/src/views/register/index.vue
+@@ -1,29 +1,26 @@
+ <template>
+-  <div class="login-container">
+-    <div class="login-card">
+-      <img src="@/assets/logo.png" alt="logo" class="login-logo"/>
+-      <el-form ref="f" :model="form" label-position="top" class="login-form" :rules="rules">
+-        <el-form-item :label="T('Username')" prop="username">
+-          <el-input v-model="form.username" class="login-input"></el-input>
+-        </el-form-item>
++  <auth-shell :title="T('Register')">
++    <el-form ref="f" :model="form" label-position="top" class="login-form" :rules="rules" @submit.prevent="submit">
++      <el-form-item :label="T('Username')" prop="username">
++        <el-input v-model="form.username" autocomplete="username" class="login-input"></el-input>
++      </el-form-item>
+
+-        <el-form-item :label="T('Email')" prop="email">
+-          <el-input v-model="form.email" class="login-input"></el-input>
+-        </el-form-item>
++      <el-form-item :label="T('Email')" prop="email">
++        <el-input v-model="form.email" autocomplete="email" class="login-input"></el-input>
++      </el-form-item>
+
+-        <el-form-item :label="T('Password')" prop="password">
+-          <el-input v-model="form.password" type="password" show-password
+-                    class="login-input"></el-input>
+-        </el-form-item>
+-        <el-form-item :label="T('ConfirmPassword')" prop="confirm_password">
+-          <el-input v-model="form.confirm_password" type="password" @keyup.enter.native="submit" show-password
+-                    class="login-input"></el-input>
+-        </el-form-item>
+-        <el-form-item label="">
+-          <el-button @click="submit" class="login-button" type="success">{{ T('Submit') }}</el-button>
+-          <el-button @click="toLogin" class="login-button">{{ T('ToLogin') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </div>
+-  </div>
++      <el-form-item :label="T('Password')" prop="password">
++        <el-input v-model="form.password" type="password" autocomplete="new-password" show-password
++                  class="login-input"></el-input>
++      </el-form-item>
++      <el-form-item :label="T('ConfirmPassword')" prop="confirm_password">
++        <el-input v-model="form.confirm_password" type="password" autocomplete="new-password" show-password
++                  class="login-input"></el-input>
++      </el-form-item>
++      <el-form-item class="auth-actions">
++        <el-button native-type="submit" class="login-button" type="primary">{{ T('Submit') }}</el-button>
++        <el-button @click="toLogin" class="login-button">{{ T('ToLogin') }}</el-button>
++      </el-form-item>
++    </el-form>
++  </auth-shell>
+ </template>
+@@ -31,2 +28,3 @@
+ <script setup>
++  import AuthShell from '@/components/auth-shell.vue'
+   import { reactive, ref } from 'vue'
+@@ -90,68 +88 @@
+ </script>
+-
+-<style scoped lang="scss">
+-.login-container {
+-  display: flex;
+-  justify-content: center;
+-  align-items: center;
+-  height: 100vh;
+-  background-color: #2d3a4b;
+-  padding: 20px;
+-  box-sizing: border-box;
+-}
+-
+-.login-card {
+-  width: 360px;
+-  background-color: #283342;
+-  padding: 40px;
+-  border-radius: 8px;
+-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+-  text-align: center;
+-}
+-
+-h1 {
+-  margin-bottom: 20px;
+-  font-size: 24px;
+-  font-weight: bold;
+-}
+-
+-.login-form {
+-  margin-bottom: 20px;
+-}
+-
+-.login-input {
+-  width: 100%;
+-}
+-
+-.login-button {
+-  width: 100%;
+-  height: 40px;
+-  margin-bottom: 20px;
+-  margin-top: 20px;
+-  margin-left: 0;
+-}
+-
+-.login-logo {
+-  width: 80px;
+-  height: 80px;
+-  margin: 0 auto 20px;
+-  display: block;
+-}
+-
+-.el-form-item {
+-  ::v-deep(.el-form-item__label) {
+-    color: #fff;
+-  }
+-
+-  .el-input {
+-    ::v-deep(.el-input__wrapper) {
+-      border: 1px solid rgba(255, 255, 255, 0.1);
+-      background: transparent;
+-    }
+-
+-    ::v-deep(input) {
+-      color: #fff;
+-    }
+-  }
+-}
+-</style>

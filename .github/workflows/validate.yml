@@ -64,9 +64,5 @@ jobs:
         with:
           node-version: '20'
       - name: Verify patched frontend and build
-        working-directory: rustdesk-api-web
         run: |
-          git apply ../patches/rustdesk-api-web-logout.patch ../patches/rustdesk-api-web-theme.patch
-          npm ci
-          node ../scripts/verify-admin-frontend.cjs .
-          npm run build
+          sh scripts/build-admin.sh rustdesk-api-web

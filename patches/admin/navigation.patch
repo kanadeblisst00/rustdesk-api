@@ -1,0 +1,542 @@
+diff --git a/src/layout/components/setting/index.vue b/src/layout/components/setting/index.vue
+index 355c1bf..bacf565 100644
+--- a/src/layout/components/setting/index.vue
++++ b/src/layout/components/setting/index.vue
+@@ -2,23 +2,17 @@
+   <div class="setting">
+-    <div class="menu-item">
+-      <el-switch
+-          v-model="isDark"
+-          style="--el-switch-on-color:#18222c"
+-      >
+-        <template #active-action>
+-          <el-icon>
+-            <Moon/>
+-          </el-icon>
+-        </template>
+-        <template #inactive-action>
+-          <el-icon>
+-            <Sunny color="#000"/>
+-          </el-icon>
+-        </template>
+-      </el-switch>
+-    </div>
+-    <el-dropdown class="menu-item">
+-      <div class="title">
+-        <i class="el-icon el-tooltip__trigger" style="font-size: 24px;">
+-          <svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 24 24" width="1.2em" height="1.2em">
++    <button
++      type="button"
++      class="wb-icon-btn"
++      :aria-label="T('Dark mode')"
++      :title="T('Dark mode')"
++      @click="isDark = !isDark"
++    >
++      <el-icon v-if="isDark"><Moon/></el-icon>
++      <el-icon v-else><Sunny/></el-icon>
++    </button>
++
++    <el-dropdown class="menu-item" trigger="click">
++      <button type="button" class="wb-icon-btn" :aria-label="T('Language')" :title="T('Language')">
++        <i class="el-icon" aria-hidden="true">
++          <svg preserveAspectRatio="xMidYMid meet" viewBox="0 0 24 24" width="1.15em" height="1.15em">
+             <path fill="currentColor"
+@@ -27,3 +21,3 @@
+         </i>
+-      </div>
++      </button>
+       <template #dropdown>
+@@ -34,11 +28,8 @@
+     </el-dropdown>
+-    <el-dropdown class="menu-item">
+-      <div class="title">
+-        <!--        <el-image class="avatar" :src="user.avatar"></el-image>-->
+-        <span class="nickname">{{ user.username }}</span>
+-        <el-icon>
+-          <el-icon-arrow-down/>
+-        </el-icon>
+-
+-      </div>
++    <el-dropdown class="menu-item" trigger="click">
++      <button type="button" class="wb-account-btn" :aria-label="user.username || T('Userinfo')">
++        <span class="wb-avatar" aria-hidden="true">{{ (user.username || '?').slice(0, 1).toUpperCase() }}</span>
++        <span class="wb-account-name">{{ user.username }}</span>
++        <el-icon class="wb-account-caret" aria-hidden="true"><el-icon-arrow-down/></el-icon>
++      </button>
+
+@@ -46,3 +37,10 @@
+         <el-dropdown-menu>
+-          <el-dropdown-item @click="showChangePwd">{{ T('ChangePassword') }}</el-dropdown-item>
++          <el-dropdown-item disabled>{{ T('Desktop client') }}</el-dropdown-item>
++          <el-dropdown-item @click="selectDesktopClient('rustdesk')">
++            <span aria-hidden="true">{{ desktopClient === 'rustdesk' ? '✓ ' : '' }}</span>RustDesk
++          </el-dropdown-item>
++          <el-dropdown-item @click="selectDesktopClient('rustdeskmcp')">
++            <span aria-hidden="true">{{ desktopClient === 'rustdeskmcp' ? '✓ ' : '' }}</span>RustDeskMCP
++          </el-dropdown-item>
++          <el-dropdown-item divided @click="showChangePwd">{{ T('ChangePassword') }}</el-dropdown-item>
+           <el-dropdown-item @click="logout">{{ T('Logout') }}</el-dropdown-item>
+@@ -58,2 +56,3 @@
+   import { useAppStore } from '@/store/app'
++  import { desktopClient, selectDesktopClient } from '@/utils/peer'
+   import changePwdDialog from '@/components/changePwdDialog.vue'
+@@ -85,32 +84,2 @@
+   const isDark = useDark()
+-  // const toggleDark = useToggle(isDark)
+ </script>
+-
+-<style lang="scss" scoped>
+-.setting {
+-  margin-left: auto;
+-  display: flex;
+-  align-items: center;
+-  justify-content: space-around;
+-
+-  .menu-item {
+-    margin-left: 15px;
+-
+-    * {
+-      outline: none;
+-    }
+-  }
+-
+-  .title {
+-    color: #fff;
+-    display: flex;
+-    align-items: center;
+-    justify-content: space-around;
+-
+-
+-    .nickname {
+-      padding: 0 10px;
+-    }
+-  }
+-}
+-</style>
+diff --git a/src/layout/index.vue b/src/layout/index.vue
+index d5ab9d4..4f065c0 100644
+--- a/src/layout/index.vue
++++ b/src/layout/index.vue
+@@ -2,25 +2,164 @@
+   <el-config-provider :locale="appStore.setting.locale.value">
+-    <el-container :style="{'--sideBarWidth': sideBarWidth}">
+-      <el-aside :width="leftWidth" class="app-left">
+-        <g-aside></g-aside>
+-      </el-aside>
+-      <el-container class="app-container ">
+-        <el-header class="app-header">
+-          <g-header></g-header>
+-        </el-header>
+-        <div class="header-tags">
+-          <tags></tags>
++    <div class="wb-shell" :class="{ 'is-collapsed': collapsed, 'is-mobile-open': mobileOpen }">
++      <a class="skip-link" href="#workspace-content" @click.prevent="focusContent">{{ T('Skip to content') }}</a>
++      <div v-if="mobileOpen" class="wb-backdrop" aria-hidden="true" @click="mobileOpen = false"></div>
++
++      <aside class="wb-sidebar" :aria-label="T('Navigation')">
++        <div class="wb-sidebar-head">
++          <router-link class="wb-brand" :to="{ name: 'MyInfo' }" aria-label="RustDesk">
++            <span class="wb-brand-mark" aria-hidden="true">
++              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
++                <rect x="2.5" y="3.5" width="19" height="13" rx="2.5"/>
++                <path d="M8 20.5h8M12 16.5v4"/>
++                <path d="M9.5 10l2-2 3 3"/>
++              </svg>
++            </span>
++            <span v-if="!collapsed" class="wb-brand-text">
++              <span class="wb-brand-name">RustDesk</span>
++              <span class="wb-brand-badge">{{ T('Workspace') }}</span>
++            </span>
++          </router-link>
++          <button
++            type="button"
++            class="wb-icon-btn wb-collapse-btn"
++            :aria-label="collapsed ? T('Expand sidebar') : T('Collapse sidebar')"
++            :title="collapsed ? T('Expand sidebar') : T('Collapse sidebar')"
++            @click="toggleSidebar"
++          >
++            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
++              <rect x="3" y="3" width="18" height="18" rx="3"/>
++              <path d="M9 3v18"/>
++            </svg>
++          </button>
++        </div>
++
++        <div class="wb-sidebar-search">
++          <button
++            type="button"
++            class="wb-cmd-trigger"
++            :aria-label="T('Find a page')"
++            :title="T('Find a page') + ' (⌘K)'"
++            @click="openSearch"
++          >
++            <el-icon><el-icon-search/></el-icon>
++            <span v-if="!collapsed" class="wb-cmd-placeholder">{{ T('Find a page') }}</span>
++            <kbd v-if="!collapsed" class="wb-kbd">⌘K</kbd>
++          </button>
+         </div>
+
+-        <el-main class="app-main">
++        <nav class="wb-nav" :aria-label="T('Section navigation')">
++          <div v-for="section in navigation" :key="section.id" class="wb-nav-group">
++            <div v-if="!collapsed" class="wb-nav-group-title">{{ T(section.title) }}</div>
++            <div v-else class="wb-nav-group-divider" role="separator"></div>
++            <router-link
++              v-for="item in section.routes"
++              :key="item.name"
++              :to="{ name: item.name }"
++              class="wb-nav-item"
++              :class="{ active: isItemActive(item) }"
++              :aria-current="route.name === item.name ? 'page' : undefined"
++              :title="collapsed ? T(navigationTitle(item)) : undefined"
++            >
++              <el-icon class="wb-nav-icon"><component :is="'el-icon-' + routeIcon(item)"/></el-icon>
++              <span v-if="!collapsed" class="wb-nav-label">{{ T(navigationTitle(item)) }}</span>
++            </router-link>
++          </div>
++        </nav>
++
++        <div class="wb-sidebar-foot">
++          <span class="wb-status-dot" aria-hidden="true"></span>
++          <div v-if="!collapsed" class="wb-foot-meta">
++            <span class="wb-foot-title">{{ appStore.setting.title }}</span>
++            <span class="wb-foot-sub">{{ desktopClient === 'rustdeskmcp' ? 'rustdeskmcp://' : 'rustdesk://' }}</span>
++          </div>
++        </div>
++      </aside>
++
++      <div class="wb-viewport">
++        <header class="wb-topbar">
++          <div class="wb-topbar-left">
++            <button
++              type="button"
++              class="wb-icon-btn wb-mobile-trigger"
++              :aria-label="T('Navigation')"
++              @click="mobileOpen = !mobileOpen"
++            >
++              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
++                <path d="M4 7h16M4 12h16M4 17h16"/>
++              </svg>
++            </button>
++            <nav class="wb-breadcrumb" :aria-label="T('Navigation')">
++              <span class="wb-crumb-section">{{ T(activeSection.title) }}</span>
++              <span class="wb-crumb-sep" aria-hidden="true">/</span>
++              <span class="wb-crumb-current">{{ T(navigationTitle(route)) }}</span>
++            </nav>
++          </div>
++
++          <div class="wb-topbar-right">
++            <button type="button" class="wb-topbar-search" :aria-label="T('Find a page')" @click="openSearch">
++              <el-icon><el-icon-search/></el-icon>
++              <span>{{ T('Find a page') }}</span>
++              <kbd class="wb-kbd">⌘K</kbd>
++            </button>
++            <setting/>
++          </div>
++        </header>
++
++        <main id="workspace-content" class="wb-main" tabindex="-1">
++          <header v-if="route.name !== 'MyInfo'" class="wb-page-header">
++            <div class="wb-page-heading-text">
++              <h1>{{ T(navigationTitle(route)) }}</h1>
++              <p v-if="descriptions[activeSection.id]" class="wb-page-desc">{{ T(descriptions[activeSection.id]) }}</p>
++            </div>
++            <span class="wb-section-pill">{{ T(activeSection.title) }}</span>
++          </header>
+           <router-view v-slot="{ Component }">
+-            <transition mode="out-in" name="el-fade-in-linear">
+-              <keep-alive :include="cachedTags">
+-                <component :is="Component"/>
+-              </keep-alive>
+-            </transition>
++            <component :is="Component" :key="route.fullPath"/>
+           </router-view>
+-        </el-main>
+-      </el-container>
+-    </el-container>
++        </main>
++
++        <footer class="wb-footer">
++          <span>RustDesk {{ T('Workspace') }} <span class="wb-footer-sep">·</span> {{ T('Remote access, thoughtfully organized.') }}</span>
++          <span class="wb-footer-meta">{{ appStore.setting.title }}</span>
++        </footer>
++      </div>
++
++      <el-dialog
++        v-model="searchOpen"
++        :title="T('Find a page')"
++        width="540px"
++        class="wb-cmd-dialog"
++        @opened="onSearchOpened"
++      >
++        <div class="wb-cmd-input-wrap">
++          <el-icon class="wb-cmd-input-icon"><el-icon-search/></el-icon>
++          <el-input
++            ref="searchInput"
++            v-model="search"
++            :placeholder="T('Search pages')"
++            clearable
++            @keydown.down.prevent="moveCursor(1)"
++            @keydown.up.prevent="moveCursor(-1)"
++            @keydown.enter.prevent="openActiveResult"
++          />
++        </div>
++        <div class="wb-cmd-results" role="listbox">
++          <router-link
++            v-for="(entry, idx) in searchResults"
++            :key="entry.route.name"
++            :to="{ name: entry.route.name }"
++            class="wb-cmd-item"
++            :class="{ 'is-highlighted': idx === activeIndex, 'is-current': route.name === entry.route.name }"
++            @mouseenter="activeIndex = idx"
++            @click="searchOpen = false"
++          >
++            <el-icon class="wb-cmd-item-icon"><component :is="'el-icon-' + routeIcon(entry.route)"/></el-icon>
++            <span class="wb-cmd-item-title">{{ T(navigationTitle(entry.route)) }}</span>
++            <span class="wb-cmd-item-section">{{ T(entry.section.title) }}</span>
++            <span class="wb-cmd-item-arrow" aria-hidden="true">↵</span>
++          </router-link>
++          <el-empty v-if="!searchResults.length" :description="T('No matching pages')" :image-size="56"/>
++        </div>
++      </el-dialog>
++    </div>
+   </el-config-provider>
+@@ -29,43 +168,109 @@
+ <script setup>
+-  import { useAppStore } from '@/store/app'
+-  import { useTagsStore } from '@/store/tags'
+-  import { ref, computed } from 'vue'
+-  import Tags from '@/layout/components/tags/index.vue'
+-  import GAside from '@/layout/components/aside.vue'
+-  import GHeader from '@/layout/components/header.vue'
++import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
++import { useRoute, useRouter } from 'vue-router'
++import { useAppStore } from '@/store/app'
++import { useRouteStore } from '@/store/router'
++import Setting from '@/layout/components/setting/index.vue'
++import { T } from '@/utils/i18n'
++import { desktopClient } from '@/utils/peer'
++import { workspaceSections, sectionFor, navigationTitle, routeIcon } from './navigation'
+
+-  const appStore = useAppStore()
+-  const tagStore = useTagsStore()
+-  const sideBarWidth = computed(() => appStore.setting.locale.sideBarWidth)
+-  const leftWidth = computed(() => appStore.setting.sideIsCollapse ? '64px' : 'var(--sideBarWidth)')
++const focusContent = () => document.getElementById('workspace-content')?.focus()
++const appStore = useAppStore()
++const routeStore = useRouteStore()
++const route = useRoute()
++const router = useRouter()
+
+-  const cachedTags = ref([])
++const sidebarStorageKey = 'rustdesk-sidebar-collapsed'
++const collapsed = ref(localStorage.getItem(sidebarStorageKey) === '1')
++const mobileOpen = ref(false)
+
+-  cachedTags.value = tagStore.cached
+-</script>
++const toggleSidebar = () => {
++  if (window.innerWidth <= 960) {
++    mobileOpen.value = false
++    return
++  }
++  collapsed.value = !collapsed.value
++  appStore.setting.sideIsCollapse = collapsed.value
++  localStorage.setItem(sidebarStorageKey, collapsed.value ? '1' : '0')
++}
++
++watch(() => route.fullPath, () => {
++  mobileOpen.value = false
++})
++
++const navigation = computed(() => workspaceSections(routeStore.routes))
++const activeSection = computed(() => sectionFor(route.name))
++
++const isItemActive = (item) => {
++  if (route.name === item.name) return true
++  if (item.name === 'UserList' && (route.name === 'UserAdd' || route.name === 'UserEdit')) return true
++  return false
++}
++
++const descriptions = {
++  devices: 'Every endpoint, in one clear view.',
++  library: 'Organize connections. Share only what you choose.',
++  team: 'Bring people and permissions together.',
++  activity: 'A clear record of access, connections and transfers.',
++  system: 'Manage identity, sessions and server controls.',
++}
++
++const searchOpen = ref(false)
++const search = ref('')
++const searchInput = ref(null)
++const activeIndex = ref(0)
+
+-<style lang="scss" scoped>
+-.app-header {
+-  background-color: #3f454b;
+-  color: var(--basicWhite);
+-  display: flex;
+-  height: 50px;
++const openSearch = () => {
++  search.value = ''
++  activeIndex.value = 0
++  searchOpen.value = true
+ }
+
+-.header-tags {
+-  height: auto;
+-  border-bottom: 1px solid #eee;
+-  display: flex;
+-  padding: 0;
++const onSearchOpened = () => {
++  searchInput.value?.focus()
+ }
+
+-.app-left {
+-  transition: width 0.5s;
++const searchResults = computed(() => {
++  const q = search.value.trim().toLowerCase()
++  return navigation.value
++    .flatMap(section => section.routes.map(r => ({ section, route: r })))
++    .filter(({ section, route: r }) => {
++      if (!q) return true
++      const title = T(navigationTitle(r)).toLowerCase()
++      const sec = T(section.title).toLowerCase()
++      return title.includes(q) || sec.includes(q)
++    })
++})
++
++watch(search, () => {
++  activeIndex.value = 0
++})
++
++const moveCursor = (delta) => {
++  const len = searchResults.value.length
++  if (!len) return
++  activeIndex.value = (activeIndex.value + delta + len) % len
+ }
+
+-.app-container {
+-  min-height: 100vh;
++const openActiveResult = () => {
++  const target = searchResults.value[activeIndex.value]
++  if (!target) return
++  searchOpen.value = false
++  router.push({ name: target.route.name })
+ }
+-</style>
+
++const onKey = (event) => {
++  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
++    event.preventDefault()
++    if (searchOpen.value) {
++      searchOpen.value = false
++    } else {
++      openSearch()
++    }
++  }
++}
+
++onMounted(() => window.addEventListener('keydown', onKey))
++onUnmounted(() => window.removeEventListener('keydown', onKey))
++</script>
+diff --git a/src/layout/navigation.js b/src/layout/navigation.js
+new file mode 100644
+index 0000000..ca17e10
+--- /dev/null
++++ b/src/layout/navigation.js
+@@ -0,0 +1,60 @@
++export const sections = [
++  { id: 'overview', title: 'Overview', icon: 'House', names: ['MyInfo'] },
++  { id: 'devices', title: 'Devices', icon: 'Monitor', names: ['MyPeer', 'Peer', 'DeviceGroup'] },
++  { id: 'library', title: 'Library', icon: 'Collection', names: ['MyAddressBookList', 'MyAddressBookCollection', 'MyTagList', 'UserAddressBook', 'UserAddressBookName', 'UserTag'] },
++  { id: 'team', title: 'Team', icon: 'User', names: ['UserList', 'UserGroup', 'UserAdd', 'UserEdit'] },
++  { id: 'activity', title: 'Activity', icon: 'Timer', names: ['MyLoginLog', 'MyShareRecordList', 'LoginLog', 'AuditConn', 'AuditFile', 'ShareRecord'] },
++  { id: 'system', title: 'System', icon: 'Setting', names: ['Oauth', 'UserToken', 'ServerCmd'] },
++]
++
++export function workspaceSections(routes) {
++  const available = routes.flatMap(route => route.children || [])
++  return sections
++    .map(section => ({
++      ...section,
++      routes: section.names
++        .map(name => available.find(route => route.name === name && !route.meta?.hide))
++        .filter(Boolean),
++    }))
++    .filter(section => section.routes.length)
++}
++
++export function sectionFor(name) {
++  return sections.find(section => section.names.includes(name)) || sections[0]
++}
++
++export function navigationTitle(route) {
++  return {
++    MyInfo: 'Overview',
++    MyLoginLog: 'My login history',
++    MyShareRecordList: 'My shared links',
++    MyAddressBookCollection: 'My collections',
++    UserAddressBookName: 'All collections',
++  }[route.name] || route.meta?.title || ''
++}
++
++export function routeIcon(route) {
++  return {
++    MyInfo: 'House',
++    MyPeer: 'Monitor',
++    Peer: 'Monitor',
++    DeviceGroup: 'FolderOpened',
++    MyAddressBookList: 'Notebook',
++    MyAddressBookCollection: 'Collection',
++    MyTagList: 'CollectionTag',
++    UserAddressBook: 'Notebook',
++    UserAddressBookName: 'Collection',
++    UserTag: 'CollectionTag',
++    UserList: 'User',
++    UserGroup: 'ChatRound',
++    MyLoginLog: 'Timer',
++    MyShareRecordList: 'Share',
++    LoginLog: 'List',
++    AuditConn: 'Connection',
++    AuditFile: 'Files',
++    ShareRecord: 'Share',
++    Oauth: 'Link',
++    UserToken: 'Ticket',
++    ServerCmd: 'Tools',
++  }[route.name] || route.meta?.icon || 'Document'
++}
+diff --git a/src/router/index.js b/src/router/index.js
+index 7a18b97..ce10576 100644
+--- a/src/router/index.js
++++ b/src/router/index.js
+@@ -213,2 +213,3 @@ export const router = createRouter({
+   history: createWebHashHistory(),
++  scrollBehavior: () => ({ top: 0 }),
+   routes: constantRoutes,
+diff --git a/src/views/error-page/404.vue b/src/views/error-page/404.vue
+index 35b24a6..74683ba 100644
+--- a/src/views/error-page/404.vue
++++ b/src/views/error-page/404.vue
+@@ -1,13 +1,11 @@
+ <template>
+-  <h1>404</h1>
++  <main class="not-found">
++    <span class="not-found-code">404 · RUSTDESK</span>
++    <h1>{{ T('This page is out of reach.') }}</h1>
++    <p>{{ T('The page may have moved, or you may not have access.') }}</p>
++    <router-link to="/">{{ T('Back to workspace') }} <span aria-hidden="true">↗</span></router-link>
++  </main>
+ </template>
+-
+-<script>
+-  export default {
+-    name: '404',
+-  }
++<script setup>
++import { T } from '@/utils/i18n'
+ </script>
+-
+-<style scoped>
+-
+-</style>

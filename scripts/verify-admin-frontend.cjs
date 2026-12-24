@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Run against the fixed upstream checkout after the logout and theme patches.
+// Run against the fixed upstream checkout after applying patches/admin.series.
 const fs = require('node:fs')
 const path = require('node:path')
 const assert = require('node:assert/strict')
@@ -8,7 +8,43 @@ const root = path.resolve(process.argv[2] || '.')
 const requireFrontend = createRequire(path.join(root, 'package.json'))
 const { parse, compileScript, compileTemplate } = requireFrontend('@vue/compiler-sfc')
 const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)])
+// Exercise the actual URL builders without launching applications or connecting to a device.
+function verifyConnectionLinks() {
+  const vm = require('node:vm')
+  const store = new Map()
+  const app = { setting: { appConfig: {}, rustdeskConfig: {} } }
+  const context = vm.createContext({
+    URL,
+    ref: requireFrontend('vue').ref,
+    localStorage: { getItem: key => store.get(key), setItem: (key, value) => store.set(key, value) },
+    useAppStore: () => app,
+    window: { location: { origin: 'https://web.example' }, open: (...args) => { context.opened = args } }
+  })
+  for (const file of ['peer.js', 'webclient.js']) {
+    const source = fs.readFileSync(path.join(root, 'src/utils', file), 'utf8')
+    vm.runInContext(source.replace(/^import .*$/gm, '').replace(/^export /gm, ''), context, { filename: file })
+  }
+  const id = 'desk/1 ?#'
+  context.id = id
+  for (const scheme of ['rustdesk', 'rustdeskmcp']) {
+    vm.runInContext(`selectDesktopClient('${scheme}'); connectByClient(id)`, context)
+    assert.equal(store.get('rustdesk-desktop-client'), scheme)
+    assert.equal(context.window.location.href, `${scheme}://connection/new/desk%2F1%20%3F%23`)
+  }
+  for (const [client, url] of [['/webclient/', '/webclient/#/?id='], ['/webclient2/', '/webclient2/#/']]) {
+    app.setting.appConfig.web_client_path = client
+    vm.runInContext('toWebClientLink({ id })', context)
+    assert.deepEqual(context.opened, [url + 'desk%2F1%20%3F%23', '_blank', 'noopener'])
+    for (const server of ['', 'https://api.example']) {
+      app.setting.rustdeskConfig.api_server = server
+      assert.equal(vm.runInContext('getWebClientShareUrl(id)', context),
+        (server || 'https://web.example') + client + '#/?share_token=desk%2F1%20%3F%23')
+    }
+  }
+}
+
 async function main() {
+  verifyConnectionLinks()
   const files = walk(path.join(root, 'src')).filter(file => file.endsWith('.vue'))
   for (const file of files) {
     const { descriptor, errors } = parse(fs.readFileSync(file, 'utf8'), { filename: file })
@@ -41,8 +77,9 @@ async function main() {
     for (const action of ['tag="a" :href="desktopClientHref(row.id)"','tag="a" :href="webClientHref(row)" target="_blank" rel="noopener"','toAddressBook(row)']) assert(source.includes(action), `Missing device action: ${action}`)
   }
   const auth = fs.readFileSync(path.join(root,'src/layout/components/setting/index.vue'),'utf8')
+  assert(auth.includes("url: '/logout'"), 'Missing server logout')
   assert(auth.indexOf("url: '/logout'") < auth.indexOf('userStore.logout()'), 'Server revocation must precede local logout')
   assert(auth.includes('if (!revoked) return'), 'Failed logout must retain the session')
-  console.log(JSON.stringify({status:'passed', vueComponents:files.length, authenticatedRoutes:routeNames.length, checks:['SFC script/template compilation','role-filtered navigation','hidden routes','route coverage','distinct personal/admin labels','device action and selection contracts','server-side logout ordering']}, null, 2))
+  console.log(JSON.stringify({status:'passed', vueComponents:files.length, authenticatedRoutes:routeNames.length, checks:['SFC script/template compilation','role-filtered navigation','hidden routes','route coverage','distinct personal/admin labels','device action and selection contracts','desktop and web connection URLs','server-side logout ordering']}, null, 2))
 }
 main().catch(error => { console.error(error); process.exitCode = 1 })

@@ -1,0 +1,1821 @@
+diff --git a/src/utils/i18n/en.json b/src/utils/i18n/en.json
+index 386bb16..8aa8de8 100644
+--- a/src/utils/i18n/en.json
++++ b/src/utils/i18n/en.json
+@@ -1,2 +1,26 @@
+ {
++  "Workspace": {
++    "One": "Workspace"
++  },
++  "Navigation": {
++    "One": "Navigation"
++  },
++  "Language": {
++    "One": "Language"
++  },
++  "Dark mode": {
++    "One": "Dark mode"
++  },
++  "Remote access": {
++    "One": "Remote access"
++  },
++  "Remote desktop workspace": {
++    "One": "Remote desktop workspace"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Manage devices and address books in one place."
++  },
++  "Quick access": {
++    "One": "Quick access"
++  },
+   "Login": {
+@@ -533,2 +557,227 @@
+     "One": "Remark"
++  },
++  "Overview": {
++    "One": "Overview"
++  },
++  "Devices": {
++    "One": "Devices"
++  },
++  "Library": {
++    "One": "Library"
++  },
++  "Team": {
++    "One": "Team"
++  },
++  "Activity": {
++    "One": "Activity"
++  },
++  "Skip to content": {
++    "One": "Skip to content"
++  },
++  "Section navigation": {
++    "One": "Section navigation"
++  },
++  "Find a page": {
++    "One": "Find a page"
++  },
++  "Search pages": {
++    "One": "Search pages"
++  },
++  "No matching pages": {
++    "One": "No matching pages"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "Every endpoint, in one clear view."
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "Organize connections. Share only what you choose."
++  },
++  "Bring people and permissions together.": {
++    "One": "Bring people and permissions together."
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "A clear record of access, connections and transfers."
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "Manage identity, sessions and server controls."
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "Remote access, thoughtfully organized."
++  },
++  "Your workspace. Your control.": {
++    "One": "Your workspace. Your control."
++  },
++  "Refine results": {
++    "One": "Refine results"
++  },
++  "Find exactly what you need.": {
++    "One": "Find exactly what you need."
++  },
++  "Results": {
++    "One": "Results"
++  },
++  "Matching records": {
++    "One": "Matching records"
++  },
++  "A little closer.": {
++    "One": "A little closer."
++  },
++  "From anywhere.": {
++    "One": "From anywhere."
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "Your devices, your team, your own space. Everything you need to stay connected."
++  },
++  "A workspace without distance.": {
++    "One": "A workspace without distance."
++  },
++  "Connect": {
++    "One": "Connect"
++  },
++  "Organize": {
++    "One": "Organize"
++  },
++  "Collaborate": {
++    "One": "Collaborate"
++  },
++  "Your workspace awaits": {
++    "One": "Your workspace awaits"
++  },
++  "One place for all your connections.": {
++    "One": "One place for all your connections."
++  },
++  "Welcome back,": {
++    "One": "Welcome back,"
++  },
++  "Your next connection starts here.": {
++    "One": "Your next connection starts here."
++  },
++  "Quick connect": {
++    "One": "Quick connect"
++  },
++  "Distance is just a number.": {
++    "One": "Distance is just a number."
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "Enter a device ID to open it in your RustDesk client."
++  },
++  "Device ID": {
++    "One": "Device ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "Opens in the installed RustDesk client"
++  },
++  "Your account": {
++    "One": "Your account"
++  },
++  "No email added": {
++    "One": "No email added"
++  },
++  "Pick up where you need to be": {
++    "One": "Pick up where you need to be"
++  },
++  "Open workspace": {
++    "One": "Open workspace"
++  },
++  "Connected identities": {
++    "One": "Connected identities"
++  },
++  "A simpler way in.": {
++    "One": "A simpler way in."
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "Manage the sign-in providers linked to your account."
++  },
++  "No sign-in providers available": {
++    "One": "No sign-in providers available"
++  },
++  "Workspace notes": {
++    "One": "Workspace notes"
++  },
++  "Enter a valid device ID": {
++    "One": "Enter a valid device ID"
++  },
++  "Enter your username and password": {
++    "One": "Enter your username and password"
++  },
++  "This page is out of reach.": {
++    "One": "This page is out of reach."
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "The page may have moved, or you may not have access."
++  },
++  "Back to workspace": {
++    "One": "Back to workspace"
++  },
++  "Card view": {
++    "One": "Card view"
++  },
++  "Table view": {
++    "One": "Table view"
++  },
++  "No devices found": {
++    "One": "No devices found"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "Try a different filter or add your first device."
++  },
++  "Online now": {
++    "One": "Online now"
++  },
++  "Offline": {
++    "One": "Offline"
++  },
++  "Device details": {
++    "One": "Device details"
++  },
++  "Reset filters": {
++    "One": "Reset filters"
++  },
++  "No collections yet": {
++    "One": "No collections yet"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "Create a collection to organize your connections."
++  },
++  "Account details": {
++    "One": "Account details"
++  },
++  "Set up identity and access for this member.": {
++    "One": "Set up identity and access for this member."
++  },
++  "Server connections": {
++    "One": "Server connections"
++  },
++  "Connection settings": {
++    "One": "Connection settings"
++  },
++  "Security rules": {
++    "One": "Security rules"
++  },
++  "Usage and limits": {
++    "One": "Usage and limits"
++  },
++  "Column settings": {
++    "One": "Column settings"
++  },
++  "Copy device ID": {
++    "One": "Copy device ID"
++  },
++  "My login history": {
++    "One": "My login history"
++  },
++  "My shared links": {
++    "One": "My shared links"
++  },
++  "My collections": {
++    "One": "My collections"
++  },
++  "All collections": {
++    "One": "All collections"
++  },
++  "Collapse sidebar": {
++    "One": "Collapse sidebar"
++  },
++  "Expand sidebar": {
++    "One": "Expand sidebar"
+   }
+diff --git a/src/utils/i18n/es.json b/src/utils/i18n/es.json
+index 973ecb5..b6aa304 100644
+--- a/src/utils/i18n/es.json
++++ b/src/utils/i18n/es.json
+@@ -1,2 +1,26 @@
+ {
++  "Workspace": {
++    "One": "Espacio de trabajo"
++  },
++  "Navigation": {
++    "One": "Navegación"
++  },
++  "Language": {
++    "One": "Idioma"
++  },
++  "Dark mode": {
++    "One": "Modo oscuro"
++  },
++  "Remote access": {
++    "One": "Acceso remoto"
++  },
++  "Remote desktop workspace": {
++    "One": "Espacio de trabajo remoto"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Administra dispositivos y libretas de direcciones en un solo lugar."
++  },
++  "Quick access": {
++    "One": "Acceso rápido"
++  },
+   "Login": {
+@@ -533,2 +557,227 @@
+     "One": "Remark"
++  },
++  "Overview": {
++    "One": "Overview"
++  },
++  "Devices": {
++    "One": "Devices"
++  },
++  "Library": {
++    "One": "Library"
++  },
++  "Team": {
++    "One": "Team"
++  },
++  "Activity": {
++    "One": "Activity"
++  },
++  "Skip to content": {
++    "One": "Skip to content"
++  },
++  "Section navigation": {
++    "One": "Section navigation"
++  },
++  "Find a page": {
++    "One": "Find a page"
++  },
++  "Search pages": {
++    "One": "Search pages"
++  },
++  "No matching pages": {
++    "One": "No matching pages"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "Every endpoint, in one clear view."
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "Organize connections. Share only what you choose."
++  },
++  "Bring people and permissions together.": {
++    "One": "Bring people and permissions together."
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "A clear record of access, connections and transfers."
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "Manage identity, sessions and server controls."
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "Remote access, thoughtfully organized."
++  },
++  "Your workspace. Your control.": {
++    "One": "Your workspace. Your control."
++  },
++  "Refine results": {
++    "One": "Refine results"
++  },
++  "Find exactly what you need.": {
++    "One": "Find exactly what you need."
++  },
++  "Results": {
++    "One": "Results"
++  },
++  "Matching records": {
++    "One": "Matching records"
++  },
++  "A little closer.": {
++    "One": "A little closer."
++  },
++  "From anywhere.": {
++    "One": "From anywhere."
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "Your devices, your team, your own space. Everything you need to stay connected."
++  },
++  "A workspace without distance.": {
++    "One": "A workspace without distance."
++  },
++  "Connect": {
++    "One": "Connect"
++  },
++  "Organize": {
++    "One": "Organize"
++  },
++  "Collaborate": {
++    "One": "Collaborate"
++  },
++  "Your workspace awaits": {
++    "One": "Your workspace awaits"
++  },
++  "One place for all your connections.": {
++    "One": "One place for all your connections."
++  },
++  "Welcome back,": {
++    "One": "Welcome back,"
++  },
++  "Your next connection starts here.": {
++    "One": "Your next connection starts here."
++  },
++  "Quick connect": {
++    "One": "Quick connect"
++  },
++  "Distance is just a number.": {
++    "One": "Distance is just a number."
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "Enter a device ID to open it in your RustDesk client."
++  },
++  "Device ID": {
++    "One": "Device ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "Opens in the installed RustDesk client"
++  },
++  "Your account": {
++    "One": "Your account"
++  },
++  "No email added": {
++    "One": "No email added"
++  },
++  "Pick up where you need to be": {
++    "One": "Pick up where you need to be"
++  },
++  "Open workspace": {
++    "One": "Open workspace"
++  },
++  "Connected identities": {
++    "One": "Connected identities"
++  },
++  "A simpler way in.": {
++    "One": "A simpler way in."
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "Manage the sign-in providers linked to your account."
++  },
++  "No sign-in providers available": {
++    "One": "No sign-in providers available"
++  },
++  "Workspace notes": {
++    "One": "Workspace notes"
++  },
++  "Enter a valid device ID": {
++    "One": "Enter a valid device ID"
++  },
++  "Enter your username and password": {
++    "One": "Enter your username and password"
++  },
++  "This page is out of reach.": {
++    "One": "This page is out of reach."
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "The page may have moved, or you may not have access."
++  },
++  "Back to workspace": {
++    "One": "Back to workspace"
++  },
++  "Card view": {
++    "One": "Card view"
++  },
++  "Table view": {
++    "One": "Table view"
++  },
++  "No devices found": {
++    "One": "No devices found"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "Try a different filter or add your first device."
++  },
++  "Online now": {
++    "One": "Online now"
++  },
++  "Offline": {
++    "One": "Offline"
++  },
++  "Device details": {
++    "One": "Device details"
++  },
++  "Reset filters": {
++    "One": "Reset filters"
++  },
++  "No collections yet": {
++    "One": "No collections yet"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "Create a collection to organize your connections."
++  },
++  "Account details": {
++    "One": "Account details"
++  },
++  "Set up identity and access for this member.": {
++    "One": "Set up identity and access for this member."
++  },
++  "Server connections": {
++    "One": "Server connections"
++  },
++  "Connection settings": {
++    "One": "Connection settings"
++  },
++  "Security rules": {
++    "One": "Security rules"
++  },
++  "Usage and limits": {
++    "One": "Usage and limits"
++  },
++  "Column settings": {
++    "One": "Column settings"
++  },
++  "Copy device ID": {
++    "One": "Copy device ID"
++  },
++  "My login history": {
++    "One": "My login history"
++  },
++  "My shared links": {
++    "One": "My shared links"
++  },
++  "My collections": {
++    "One": "My collections"
++  },
++  "All collections": {
++    "One": "All collections"
++  },
++  "Collapse sidebar": {
++    "One": "Collapse sidebar"
++  },
++  "Expand sidebar": {
++    "One": "Expand sidebar"
+   }
+diff --git a/src/utils/i18n/fr.json b/src/utils/i18n/fr.json
+index 0457716..f91f977 100644
+--- a/src/utils/i18n/fr.json
++++ b/src/utils/i18n/fr.json
+@@ -1,2 +1,26 @@
+ {
++  "Workspace": {
++    "One": "Espace de travail"
++  },
++  "Navigation": {
++    "One": "Navigation"
++  },
++  "Language": {
++    "One": "Langue"
++  },
++  "Dark mode": {
++    "One": "Mode sombre"
++  },
++  "Remote access": {
++    "One": "Accès à distance"
++  },
++  "Remote desktop workspace": {
++    "One": "Espace de travail distant"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Gérez vos appareils et carnets d’adresses au même endroit."
++  },
++  "Quick access": {
++    "One": "Accès rapide"
++  },
+   "Login": {
+@@ -536,2 +560,227 @@
+     "One": "Remarque"
++  },
++  "Overview": {
++    "One": "Overview"
++  },
++  "Devices": {
++    "One": "Devices"
++  },
++  "Library": {
++    "One": "Library"
++  },
++  "Team": {
++    "One": "Team"
++  },
++  "Activity": {
++    "One": "Activity"
++  },
++  "Skip to content": {
++    "One": "Skip to content"
++  },
++  "Section navigation": {
++    "One": "Section navigation"
++  },
++  "Find a page": {
++    "One": "Find a page"
++  },
++  "Search pages": {
++    "One": "Search pages"
++  },
++  "No matching pages": {
++    "One": "No matching pages"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "Every endpoint, in one clear view."
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "Organize connections. Share only what you choose."
++  },
++  "Bring people and permissions together.": {
++    "One": "Bring people and permissions together."
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "A clear record of access, connections and transfers."
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "Manage identity, sessions and server controls."
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "Remote access, thoughtfully organized."
++  },
++  "Your workspace. Your control.": {
++    "One": "Your workspace. Your control."
++  },
++  "Refine results": {
++    "One": "Refine results"
++  },
++  "Find exactly what you need.": {
++    "One": "Find exactly what you need."
++  },
++  "Results": {
++    "One": "Results"
++  },
++  "Matching records": {
++    "One": "Matching records"
++  },
++  "A little closer.": {
++    "One": "A little closer."
++  },
++  "From anywhere.": {
++    "One": "From anywhere."
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "Your devices, your team, your own space. Everything you need to stay connected."
++  },
++  "A workspace without distance.": {
++    "One": "A workspace without distance."
++  },
++  "Connect": {
++    "One": "Connect"
++  },
++  "Organize": {
++    "One": "Organize"
++  },
++  "Collaborate": {
++    "One": "Collaborate"
++  },
++  "Your workspace awaits": {
++    "One": "Your workspace awaits"
++  },
++  "One place for all your connections.": {
++    "One": "One place for all your connections."
++  },
++  "Welcome back,": {
++    "One": "Welcome back,"
++  },
++  "Your next connection starts here.": {
++    "One": "Your next connection starts here."
++  },
++  "Quick connect": {
++    "One": "Quick connect"
++  },
++  "Distance is just a number.": {
++    "One": "Distance is just a number."
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "Enter a device ID to open it in your RustDesk client."
++  },
++  "Device ID": {
++    "One": "Device ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "Opens in the installed RustDesk client"
++  },
++  "Your account": {
++    "One": "Your account"
++  },
++  "No email added": {
++    "One": "No email added"
++  },
++  "Pick up where you need to be": {
++    "One": "Pick up where you need to be"
++  },
++  "Open workspace": {
++    "One": "Open workspace"
++  },
++  "Connected identities": {
++    "One": "Connected identities"
++  },
++  "A simpler way in.": {
++    "One": "A simpler way in."
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "Manage the sign-in providers linked to your account."
++  },
++  "No sign-in providers available": {
++    "One": "No sign-in providers available"
++  },
++  "Workspace notes": {
++    "One": "Workspace notes"
++  },
++  "Enter a valid device ID": {
++    "One": "Enter a valid device ID"
++  },
++  "Enter your username and password": {
++    "One": "Enter your username and password"
++  },
++  "This page is out of reach.": {
++    "One": "This page is out of reach."
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "The page may have moved, or you may not have access."
++  },
++  "Back to workspace": {
++    "One": "Back to workspace"
++  },
++  "Card view": {
++    "One": "Card view"
++  },
++  "Table view": {
++    "One": "Table view"
++  },
++  "No devices found": {
++    "One": "No devices found"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "Try a different filter or add your first device."
++  },
++  "Online now": {
++    "One": "Online now"
++  },
++  "Offline": {
++    "One": "Offline"
++  },
++  "Device details": {
++    "One": "Device details"
++  },
++  "Reset filters": {
++    "One": "Reset filters"
++  },
++  "No collections yet": {
++    "One": "No collections yet"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "Create a collection to organize your connections."
++  },
++  "Account details": {
++    "One": "Account details"
++  },
++  "Set up identity and access for this member.": {
++    "One": "Set up identity and access for this member."
++  },
++  "Server connections": {
++    "One": "Server connections"
++  },
++  "Connection settings": {
++    "One": "Connection settings"
++  },
++  "Security rules": {
++    "One": "Security rules"
++  },
++  "Usage and limits": {
++    "One": "Usage and limits"
++  },
++  "Column settings": {
++    "One": "Column settings"
++  },
++  "Copy device ID": {
++    "One": "Copy device ID"
++  },
++  "My login history": {
++    "One": "My login history"
++  },
++  "My shared links": {
++    "One": "My shared links"
++  },
++  "My collections": {
++    "One": "My collections"
++  },
++  "All collections": {
++    "One": "All collections"
++  },
++  "Collapse sidebar": {
++    "One": "Collapse sidebar"
++  },
++  "Expand sidebar": {
++    "One": "Expand sidebar"
+   }
+diff --git a/src/utils/i18n/ko.json b/src/utils/i18n/ko.json
+index ab47d77..fca0156 100644
+--- a/src/utils/i18n/ko.json
++++ b/src/utils/i18n/ko.json
+@@ -1,2 +1,26 @@
+ {
++  "Workspace": {
++    "One": "작업 공간"
++  },
++  "Navigation": {
++    "One": "탐색 메뉴"
++  },
++  "Language": {
++    "One": "언어"
++  },
++  "Dark mode": {
++    "One": "다크 모드"
++  },
++  "Remote access": {
++    "One": "원격 액세스"
++  },
++  "Remote desktop workspace": {
++    "One": "원격 데스크톱 작업 공간"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "기기와 주소록을 한곳에서 관리하세요."
++  },
++  "Quick access": {
++    "One": "빠른 액세스"
++  },
+   "Login": {
+@@ -519,2 +543,227 @@
+     "One": "비고"
++  },
++  "Overview": {
++    "One": "Overview"
++  },
++  "Devices": {
++    "One": "Devices"
++  },
++  "Library": {
++    "One": "Library"
++  },
++  "Team": {
++    "One": "Team"
++  },
++  "Activity": {
++    "One": "Activity"
++  },
++  "Skip to content": {
++    "One": "Skip to content"
++  },
++  "Section navigation": {
++    "One": "Section navigation"
++  },
++  "Find a page": {
++    "One": "Find a page"
++  },
++  "Search pages": {
++    "One": "Search pages"
++  },
++  "No matching pages": {
++    "One": "No matching pages"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "Every endpoint, in one clear view."
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "Organize connections. Share only what you choose."
++  },
++  "Bring people and permissions together.": {
++    "One": "Bring people and permissions together."
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "A clear record of access, connections and transfers."
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "Manage identity, sessions and server controls."
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "Remote access, thoughtfully organized."
++  },
++  "Your workspace. Your control.": {
++    "One": "Your workspace. Your control."
++  },
++  "Refine results": {
++    "One": "Refine results"
++  },
++  "Find exactly what you need.": {
++    "One": "Find exactly what you need."
++  },
++  "Results": {
++    "One": "Results"
++  },
++  "Matching records": {
++    "One": "Matching records"
++  },
++  "A little closer.": {
++    "One": "A little closer."
++  },
++  "From anywhere.": {
++    "One": "From anywhere."
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "Your devices, your team, your own space. Everything you need to stay connected."
++  },
++  "A workspace without distance.": {
++    "One": "A workspace without distance."
++  },
++  "Connect": {
++    "One": "Connect"
++  },
++  "Organize": {
++    "One": "Organize"
++  },
++  "Collaborate": {
++    "One": "Collaborate"
++  },
++  "Your workspace awaits": {
++    "One": "Your workspace awaits"
++  },
++  "One place for all your connections.": {
++    "One": "One place for all your connections."
++  },
++  "Welcome back,": {
++    "One": "Welcome back,"
++  },
++  "Your next connection starts here.": {
++    "One": "Your next connection starts here."
++  },
++  "Quick connect": {
++    "One": "Quick connect"
++  },
++  "Distance is just a number.": {
++    "One": "Distance is just a number."
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "Enter a device ID to open it in your RustDesk client."
++  },
++  "Device ID": {
++    "One": "Device ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "Opens in the installed RustDesk client"
++  },
++  "Your account": {
++    "One": "Your account"
++  },
++  "No email added": {
++    "One": "No email added"
++  },
++  "Pick up where you need to be": {
++    "One": "Pick up where you need to be"
++  },
++  "Open workspace": {
++    "One": "Open workspace"
++  },
++  "Connected identities": {
++    "One": "Connected identities"
++  },
++  "A simpler way in.": {
++    "One": "A simpler way in."
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "Manage the sign-in providers linked to your account."
++  },
++  "No sign-in providers available": {
++    "One": "No sign-in providers available"
++  },
++  "Workspace notes": {
++    "One": "Workspace notes"
++  },
++  "Enter a valid device ID": {
++    "One": "Enter a valid device ID"
++  },
++  "Enter your username and password": {
++    "One": "Enter your username and password"
++  },
++  "This page is out of reach.": {
++    "One": "This page is out of reach."
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "The page may have moved, or you may not have access."
++  },
++  "Back to workspace": {
++    "One": "Back to workspace"
++  },
++  "Card view": {
++    "One": "Card view"
++  },
++  "Table view": {
++    "One": "Table view"
++  },
++  "No devices found": {
++    "One": "No devices found"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "Try a different filter or add your first device."
++  },
++  "Online now": {
++    "One": "Online now"
++  },
++  "Offline": {
++    "One": "Offline"
++  },
++  "Device details": {
++    "One": "Device details"
++  },
++  "Reset filters": {
++    "One": "Reset filters"
++  },
++  "No collections yet": {
++    "One": "No collections yet"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "Create a collection to organize your connections."
++  },
++  "Account details": {
++    "One": "Account details"
++  },
++  "Set up identity and access for this member.": {
++    "One": "Set up identity and access for this member."
++  },
++  "Server connections": {
++    "One": "Server connections"
++  },
++  "Connection settings": {
++    "One": "Connection settings"
++  },
++  "Security rules": {
++    "One": "Security rules"
++  },
++  "Usage and limits": {
++    "One": "Usage and limits"
++  },
++  "Column settings": {
++    "One": "Column settings"
++  },
++  "Copy device ID": {
++    "One": "Copy device ID"
++  },
++  "My login history": {
++    "One": "My login history"
++  },
++  "My shared links": {
++    "One": "My shared links"
++  },
++  "My collections": {
++    "One": "My collections"
++  },
++  "All collections": {
++    "One": "All collections"
++  },
++  "Collapse sidebar": {
++    "One": "Collapse sidebar"
++  },
++  "Expand sidebar": {
++    "One": "Expand sidebar"
+   }
+diff --git a/src/utils/i18n/ru.json b/src/utils/i18n/ru.json
+index b24fcd6..2972298 100644
+--- a/src/utils/i18n/ru.json
++++ b/src/utils/i18n/ru.json
+@@ -1,2 +1,26 @@
+ {
++  "Workspace": {
++    "One": "Рабочее пространство"
++  },
++  "Navigation": {
++    "One": "Навигация"
++  },
++  "Language": {
++    "One": "Язык"
++  },
++  "Dark mode": {
++    "One": "Тёмный режим"
++  },
++  "Remote access": {
++    "One": "Удалённый доступ"
++  },
++  "Remote desktop workspace": {
++    "One": "Рабочее пространство удалённого доступа"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "Управляйте устройствами и адресными книгами в одном месте."
++  },
++  "Quick access": {
++    "One": "Быстрый доступ"
++  },
+   "Login": {
+@@ -536,4 +560,228 @@
+     "One": "Примечание"
++  },
++  "Overview": {
++    "One": "Overview"
++  },
++  "Devices": {
++    "One": "Devices"
++  },
++  "Library": {
++    "One": "Library"
++  },
++  "Team": {
++    "One": "Team"
++  },
++  "Activity": {
++    "One": "Activity"
++  },
++  "Skip to content": {
++    "One": "Skip to content"
++  },
++  "Section navigation": {
++    "One": "Section navigation"
++  },
++  "Find a page": {
++    "One": "Find a page"
++  },
++  "Search pages": {
++    "One": "Search pages"
++  },
++  "No matching pages": {
++    "One": "No matching pages"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "Every endpoint, in one clear view."
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "Organize connections. Share only what you choose."
++  },
++  "Bring people and permissions together.": {
++    "One": "Bring people and permissions together."
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "A clear record of access, connections and transfers."
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "Manage identity, sessions and server controls."
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "Remote access, thoughtfully organized."
++  },
++  "Your workspace. Your control.": {
++    "One": "Your workspace. Your control."
++  },
++  "Refine results": {
++    "One": "Refine results"
++  },
++  "Find exactly what you need.": {
++    "One": "Find exactly what you need."
++  },
++  "Results": {
++    "One": "Results"
++  },
++  "Matching records": {
++    "One": "Matching records"
++  },
++  "A little closer.": {
++    "One": "A little closer."
++  },
++  "From anywhere.": {
++    "One": "From anywhere."
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "Your devices, your team, your own space. Everything you need to stay connected."
++  },
++  "A workspace without distance.": {
++    "One": "A workspace without distance."
++  },
++  "Connect": {
++    "One": "Connect"
++  },
++  "Organize": {
++    "One": "Organize"
++  },
++  "Collaborate": {
++    "One": "Collaborate"
++  },
++  "Your workspace awaits": {
++    "One": "Your workspace awaits"
++  },
++  "One place for all your connections.": {
++    "One": "One place for all your connections."
++  },
++  "Welcome back,": {
++    "One": "Welcome back,"
++  },
++  "Your next connection starts here.": {
++    "One": "Your next connection starts here."
++  },
++  "Quick connect": {
++    "One": "Quick connect"
++  },
++  "Distance is just a number.": {
++    "One": "Distance is just a number."
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "Enter a device ID to open it in your RustDesk client."
++  },
++  "Device ID": {
++    "One": "Device ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "Opens in the installed RustDesk client"
++  },
++  "Your account": {
++    "One": "Your account"
++  },
++  "No email added": {
++    "One": "No email added"
++  },
++  "Pick up where you need to be": {
++    "One": "Pick up where you need to be"
++  },
++  "Open workspace": {
++    "One": "Open workspace"
++  },
++  "Connected identities": {
++    "One": "Connected identities"
++  },
++  "A simpler way in.": {
++    "One": "A simpler way in."
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "Manage the sign-in providers linked to your account."
++  },
++  "No sign-in providers available": {
++    "One": "No sign-in providers available"
++  },
++  "Workspace notes": {
++    "One": "Workspace notes"
++  },
++  "Enter a valid device ID": {
++    "One": "Enter a valid device ID"
++  },
++  "Enter your username and password": {
++    "One": "Enter your username and password"
++  },
++  "This page is out of reach.": {
++    "One": "This page is out of reach."
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "The page may have moved, or you may not have access."
++  },
++  "Back to workspace": {
++    "One": "Back to workspace"
++  },
++  "Card view": {
++    "One": "Card view"
++  },
++  "Table view": {
++    "One": "Table view"
++  },
++  "No devices found": {
++    "One": "No devices found"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "Try a different filter or add your first device."
++  },
++  "Online now": {
++    "One": "Online now"
++  },
++  "Offline": {
++    "One": "Offline"
++  },
++  "Device details": {
++    "One": "Device details"
++  },
++  "Reset filters": {
++    "One": "Reset filters"
++  },
++  "No collections yet": {
++    "One": "No collections yet"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "Create a collection to organize your connections."
++  },
++  "Account details": {
++    "One": "Account details"
++  },
++  "Set up identity and access for this member.": {
++    "One": "Set up identity and access for this member."
++  },
++  "Server connections": {
++    "One": "Server connections"
++  },
++  "Connection settings": {
++    "One": "Connection settings"
++  },
++  "Security rules": {
++    "One": "Security rules"
++  },
++  "Usage and limits": {
++    "One": "Usage and limits"
++  },
++  "Column settings": {
++    "One": "Column settings"
++  },
++  "Copy device ID": {
++    "One": "Copy device ID"
++  },
++  "My login history": {
++    "One": "My login history"
++  },
++  "My shared links": {
++    "One": "My shared links"
++  },
++  "My collections": {
++    "One": "My collections"
++  },
++  "All collections": {
++    "One": "All collections"
++  },
++  "Collapse sidebar": {
++    "One": "Collapse sidebar"
++  },
++  "Expand sidebar": {
++    "One": "Expand sidebar"
+   }
+ }
+-
+diff --git a/src/utils/i18n/zh_CN.json b/src/utils/i18n/zh_CN.json
+index 6264d94..0101202 100644
+--- a/src/utils/i18n/zh_CN.json
++++ b/src/utils/i18n/zh_CN.json
+@@ -1,2 +1,29 @@
+ {
++  "Workspace": {
++    "One": "工作台"
++  },
++  "Navigation": {
++    "One": "导航菜单"
++  },
++  "Language": {
++    "One": "语言"
++  },
++  "Desktop client": {
++    "One": "桌面客户端"
++  },
++  "Dark mode": {
++    "One": "深色模式"
++  },
++  "Remote access": {
++    "One": "远程访问"
++  },
++  "Remote desktop workspace": {
++    "One": "远程桌面工作台"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "集中管理设备与地址簿。"
++  },
++  "Quick access": {
++    "One": "快捷入口"
++  },
+   "Login": {
+@@ -549,2 +576,227 @@
+     "One": "备注"
++  },
++  "Overview": {
++    "One": "工作概览"
++  },
++  "Devices": {
++    "One": "设备"
++  },
++  "Library": {
++    "One": "地址簿"
++  },
++  "Team": {
++    "One": "成员"
++  },
++  "Activity": {
++    "One": "活动审计"
++  },
++  "Skip to content": {
++    "One": "跳转到内容"
++  },
++  "Section navigation": {
++    "One": "分区导航"
++  },
++  "Find a page": {
++    "One": "查找页面"
++  },
++  "Search pages": {
++    "One": "搜索页面名称…"
++  },
++  "No matching pages": {
++    "One": "没有匹配的页面"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "集中查看设备，轻松发起下一次连接。"
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "让连接井然有序，让分享恰到好处。"
++  },
++  "Bring people and permissions together.": {
++    "One": "集中管理成员、群组与访问权限。"
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "每一次登录、连接与文件传输，都有迹可循。"
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "管理身份认证、访问会话与服务器设置。"
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "让远程连接，井然有序。"
++  },
++  "Your workspace. Your control.": {
++    "One": "你的工作空间，由你掌控。"
++  },
++  "Refine results": {
++    "One": "筛选条件"
++  },
++  "Find exactly what you need.": {
++    "One": "更快找到你需要的内容。"
++  },
++  "Results": {
++    "One": "全部结果"
++  },
++  "Matching records": {
++    "One": "匹配记录"
++  },
++  "A little closer.": {
++    "One": "让距离，"
++  },
++  "From anywhere.": {
++    "One": "再近一点。"
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "连接你的设备，协作你的团队。在属于自己的空间里，让工作自由延伸。"
++  },
++  "A workspace without distance.": {
++    "One": "工作，不受距离限制。"
++  },
++  "Connect": {
++    "One": "连接设备"
++  },
++  "Organize": {
++    "One": "有序管理"
++  },
++  "Collaborate": {
++    "One": "轻松协作"
++  },
++  "Your workspace awaits": {
++    "One": "欢迎进入工作空间"
++  },
++  "One place for all your connections.": {
++    "One": "从这里，连接你的每一处工作。"
++  },
++  "Welcome back,": {
++    "One": "欢迎回来，"
++  },
++  "Your next connection starts here.": {
++    "One": "今天，想从哪里开始？"
++  },
++  "Quick connect": {
++    "One": "快速连接"
++  },
++  "Distance is just a number.": {
++    "One": "下一台设备，触手可及。"
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "输入设备 ID，使用 RustDesk 客户端发起远程连接。"
++  },
++  "Device ID": {
++    "One": "输入远程设备 ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "通过已安装的 RustDesk 客户端打开"
++  },
++  "Your account": {
++    "One": "当前账户"
++  },
++  "No email added": {
++    "One": "尚未设置邮箱"
++  },
++  "Pick up where you need to be": {
++    "One": "直达你的工作"
++  },
++  "Open workspace": {
++    "One": "进入工作区"
++  },
++  "Connected identities": {
++    "One": "关联身份"
++  },
++  "A simpler way in.": {
++    "One": "登录，也可以更简单。"
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "管理与你的账户关联的登录方式。"
++  },
++  "No sign-in providers available": {
++    "One": "暂无可用的第三方登录方式"
++  },
++  "Workspace notes": {
++    "One": "工作空间公告"
++  },
++  "Enter a valid device ID": {
++    "One": "请输入有效的设备 ID"
++  },
++  "Enter your username and password": {
++    "One": "请输入用户名和密码"
++  },
++  "This page is out of reach.": {
++    "One": "这个页面，暂时无法抵达。"
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "页面可能已移动，或你没有访问权限。"
++  },
++  "Back to workspace": {
++    "One": "返回工作空间"
++  },
++  "Card view": {
++    "One": "卡片视图"
++  },
++  "Table view": {
++    "One": "表格视图"
++  },
++  "No devices found": {
++    "One": "暂未找到设备"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "试试其他筛选条件，或添加第一台设备。"
++  },
++  "Online now": {
++    "One": "当前在线"
++  },
++  "Offline": {
++    "One": "离线"
++  },
++  "Device details": {
++    "One": "设备详情"
++  },
++  "Reset filters": {
++    "One": "重置筛选"
++  },
++  "No collections yet": {
++    "One": "暂无地址簿"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "创建一个地址簿，让连接更有条理。"
++  },
++  "Account details": {
++    "One": "账户信息"
++  },
++  "Set up identity and access for this member.": {
++    "One": "为这位成员设置身份信息与访问权限。"
++  },
++  "Server connections": {
++    "One": "服务器连接"
++  },
++  "Connection settings": {
++    "One": "连接设置"
++  },
++  "Security rules": {
++    "One": "安全规则"
++  },
++  "Usage and limits": {
++    "One": "用量与限制"
++  },
++  "Column settings": {
++    "One": "显示字段"
++  },
++  "Copy device ID": {
++    "One": "复制设备 ID"
++  },
++  "My login history": {
++    "One": "我的登录记录"
++  },
++  "My shared links": {
++    "One": "我的分享记录"
++  },
++  "My collections": {
++    "One": "我的地址簿目录"
++  },
++  "All collections": {
++    "One": "全部地址簿目录"
++  },
++  "Collapse sidebar": {
++    "One": "收起侧边栏"
++  },
++  "Expand sidebar": {
++    "One": "展开侧边栏"
+   }
+diff --git a/src/utils/i18n/zh_TW.json b/src/utils/i18n/zh_TW.json
+index f7bd35d..08dce0a 100644
+--- a/src/utils/i18n/zh_TW.json
++++ b/src/utils/i18n/zh_TW.json
+@@ -1,2 +1,29 @@
+ {
++  "Workspace": {
++    "One": "工作台"
++  },
++  "Navigation": {
++    "One": "導覽選單"
++  },
++  "Language": {
++    "One": "語言"
++  },
++  "Desktop client": {
++    "One": "桌面用戶端"
++  },
++  "Dark mode": {
++    "One": "深色模式"
++  },
++  "Remote access": {
++    "One": "遠端存取"
++  },
++  "Remote desktop workspace": {
++    "One": "遠端桌面工作台"
++  },
++  "Manage devices and address books in one place.": {
++    "One": "集中管理裝置與通訊錄。"
++  },
++  "Quick access": {
++    "One": "快速入口"
++  },
+   "Login": {
+@@ -549,2 +576,227 @@
+     "One": "備註"
++  },
++  "Overview": {
++    "One": "工作概覽"
++  },
++  "Devices": {
++    "One": "設備"
++  },
++  "Library": {
++    "One": "地址簿"
++  },
++  "Team": {
++    "One": "成員"
++  },
++  "Activity": {
++    "One": "活動審計"
++  },
++  "Skip to content": {
++    "One": "跳轉到内容"
++  },
++  "Section navigation": {
++    "One": "分區导航"
++  },
++  "Find a page": {
++    "One": "查找頁面"
++  },
++  "Search pages": {
++    "One": "搜索頁面名称…"
++  },
++  "No matching pages": {
++    "One": "没有匹配的頁面"
++  },
++  "Every endpoint, in one clear view.": {
++    "One": "集中查看設備，輕松发起下一次連接。"
++  },
++  "Organize connections. Share only what you choose.": {
++    "One": "讓連接井然有序，讓分享恰到好處。"
++  },
++  "Bring people and permissions together.": {
++    "One": "集中管理成員、群组與訪問權限。"
++  },
++  "A clear record of access, connections and transfers.": {
++    "One": "每一次登錄、連接與文件传輸，都有迹可循。"
++  },
++  "Manage identity, sessions and server controls.": {
++    "One": "管理身份认证、訪問会话與服务器設置。"
++  },
++  "Remote access, thoughtfully organized.": {
++    "One": "讓遠程連接，井然有序。"
++  },
++  "Your workspace. Your control.": {
++    "One": "你的工作空間，由你掌控。"
++  },
++  "Refine results": {
++    "One": "筛選條件"
++  },
++  "Find exactly what you need.": {
++    "One": "更快找到你需要的内容。"
++  },
++  "Results": {
++    "One": "全部結果"
++  },
++  "Matching records": {
++    "One": "匹配记錄"
++  },
++  "A little closer.": {
++    "One": "讓距離，"
++  },
++  "From anywhere.": {
++    "One": "再近一点。"
++  },
++  "Your devices, your team, your own space. Everything you need to stay connected.": {
++    "One": "連接你的設備，協作你的團队。在屬於自己的空間里，讓工作自由延伸。"
++  },
++  "A workspace without distance.": {
++    "One": "工作，不受距離限制。"
++  },
++  "Connect": {
++    "One": "連接設備"
++  },
++  "Organize": {
++    "One": "有序管理"
++  },
++  "Collaborate": {
++    "One": "輕松協作"
++  },
++  "Your workspace awaits": {
++    "One": "歡迎進入工作空間"
++  },
++  "One place for all your connections.": {
++    "One": "從這里，連接你的每一處工作。"
++  },
++  "Welcome back,": {
++    "One": "歡迎回來，"
++  },
++  "Your next connection starts here.": {
++    "One": "今天，想從哪里開始？"
++  },
++  "Quick connect": {
++    "One": "快速連接"
++  },
++  "Distance is just a number.": {
++    "One": "下一台設備，触手可及。"
++  },
++  "Enter a device ID to open it in your RustDesk client.": {
++    "One": "輸入設備 ID，使用 RustDesk 客戶端发起遠程連接。"
++  },
++  "Device ID": {
++    "One": "輸入遠程設備 ID"
++  },
++  "Opens in the installed RustDesk client": {
++    "One": "通过已安装的 RustDesk 客戶端打開"
++  },
++  "Your account": {
++    "One": "当前帳戶"
++  },
++  "No email added": {
++    "One": "尚未設置郵箱"
++  },
++  "Pick up where you need to be": {
++    "One": "直达你的工作"
++  },
++  "Open workspace": {
++    "One": "進入工作區"
++  },
++  "Connected identities": {
++    "One": "關聯身份"
++  },
++  "A simpler way in.": {
++    "One": "登錄，也可以更简单。"
++  },
++  "Manage the sign-in providers linked to your account.": {
++    "One": "管理與你的帳戶關聯的登錄方式。"
++  },
++  "No sign-in providers available": {
++    "One": "暫無可用的第三方登錄方式"
++  },
++  "Workspace notes": {
++    "One": "工作空間公告"
++  },
++  "Enter a valid device ID": {
++    "One": "请輸入有效的設備 ID"
++  },
++  "Enter your username and password": {
++    "One": "请輸入用戶名和密碼"
++  },
++  "This page is out of reach.": {
++    "One": "這個頁面，暫时無法抵达。"
++  },
++  "The page may have moved, or you may not have access.": {
++    "One": "頁面可能已移動，或你没有訪問權限。"
++  },
++  "Back to workspace": {
++    "One": "返回工作空間"
++  },
++  "Card view": {
++    "One": "卡片视圖"
++  },
++  "Table view": {
++    "One": "表格视圖"
++  },
++  "No devices found": {
++    "One": "暫未找到設備"
++  },
++  "Try a different filter or add your first device.": {
++    "One": "试试其他筛選條件，或添加第一台設備。"
++  },
++  "Online now": {
++    "One": "当前在线"
++  },
++  "Offline": {
++    "One": "離线"
++  },
++  "Device details": {
++    "One": "設備详情"
++  },
++  "Reset filters": {
++    "One": "重置筛選"
++  },
++  "No collections yet": {
++    "One": "暫無地址簿"
++  },
++  "Create a collection to organize your connections.": {
++    "One": "创建一個地址簿，讓連接更有條理。"
++  },
++  "Account details": {
++    "One": "帳戶信息"
++  },
++  "Set up identity and access for this member.": {
++    "One": "为這位成員設置身份信息與訪問權限。"
++  },
++  "Server connections": {
++    "One": "服务器連接"
++  },
++  "Connection settings": {
++    "One": "連接設置"
++  },
++  "Security rules": {
++    "One": "安全规则"
++  },
++  "Usage and limits": {
++    "One": "用量與限制"
++  },
++  "Column settings": {
++    "One": "顯示字段"
++  },
++  "Copy device ID": {
++    "One": "複制設備 ID"
++  },
++  "My login history": {
++    "One": "我的登錄记錄"
++  },
++  "My shared links": {
++    "One": "我的分享记錄"
++  },
++  "My collections": {
++    "One": "我的地址簿目錄"
++  },
++  "All collections": {
++    "One": "全部地址簿目錄"
++  },
++  "Collapse sidebar": {
++    "One": "收起側邊欄"
++  },
++  "Expand sidebar": {
++    "One": "展開側邊欄"
+   }

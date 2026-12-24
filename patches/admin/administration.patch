@@ -1,0 +1,818 @@
+diff --git a/src/views/audit/connList.vue b/src/views/audit/connList.vue
+index 171db87..cc51041 100644
+--- a/src/views/audit/connList.vue
++++ b/src/views/audit/connList.vue
+@@ -1,27 +1,19 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item :label="T('Peer')">
++<resource-workbench :total="listRes.total">
++ <template #filters><el-form label-position="top" @submit.prevent="handlerQuery"><el-form-item :label="T('Peer')">
+           <el-input v-model="listQuery.peer_id" clearable></el-input>
+         </el-form-item>
+-        <el-form-item :label="T('FromPeer')">
++<el-form-item :label="T('FromPeer')">
+           <el-input v-model="listQuery.from_peer" clearable></el-input>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
+-          <el-button type="success" @click="toExport">{{ T('Export') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border @selection-change="handleSelectionChange">
+-        <el-table-column type="selection" align="center" width="50"/>
+-        <el-table-column prop="id" label="ID" align="center" width="100"/>
+-        <el-table-column :label="T('Peer')" prop="peer_id" align="center" width="120"/>
+-        <el-table-column :label="T('FromPeer')" prop="from_peer" align="center" width="120"/>
+-        <el-table-column :label="T('FromName')" prop="from_name" align="center" width="120"/>
+-        <el-table-column :label="T('Ip')" prop="ip" align="center" width="120"/>
+-        <el-table-column pop="type" :label="T('Type')" align="center" width="120">
++        </el-form-item><el-form-item><el-button type="primary" native-type="submit">{{ T('Filter') }}</el-button></el-form-item></el-form></template>
++ <template #actions><el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
++<el-button plain @click="toExport">{{ T('Export') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading" @selection-change="handleSelectionChange">
++        <el-table-column type="selection" align="left" width="50"/>
++        <el-table-column prop="id" label="ID" align="left" width="100"/>
++        <el-table-column :label="T('Peer')" prop="peer_id" align="left" width="120"/>
++        <el-table-column :label="T('FromPeer')" prop="from_peer" align="left" width="120"/>
++        <el-table-column :label="T('FromName')" prop="from_name" align="left" width="120"/>
++        <el-table-column :label="T('Ip')" prop="ip" align="left" width="120"/>
++        <el-table-column pop="type" :label="T('Type')" align="left" width="120">
+           <template #default="{row}">
+@@ -31,8 +23,8 @@
+         </el-table-column>
+-        <el-table-column prop="uuid" label="uuid" align="center" width="120" show-overflow-tooltip/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column :label="T('CloseTime')" prop="close_time" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center" width="150">
++        <el-table-column prop="uuid" label="uuid" align="left" width="120" show-overflow-tooltip/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column :label="T('CloseTime')" prop="close_time" align="left"/>
++        <el-table-column :label="T('Actions')" align="left" width="240">
+           <template #default="{row}">
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -40,5 +32,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -48,5 +38,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-  </div>
++      </el-pagination></template>
++ <template #dialogs></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/audit/fileList.vue b/src/views/audit/fileList.vue
+index 025d1e7..a1155bb 100644
+--- a/src/views/audit/fileList.vue
++++ b/src/views/audit/fileList.vue
+@@ -1,27 +1,19 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item :label="T('Peer')">
++<resource-workbench :total="listRes.total">
++ <template #filters><el-form label-position="top" @submit.prevent="handlerQuery"><el-form-item :label="T('Peer')">
+           <el-input v-model="listQuery.peer_id" clearable></el-input>
+         </el-form-item>
+-        <el-form-item :label="T('FromPeer')">
++<el-form-item :label="T('FromPeer')">
+           <el-input v-model="listQuery.from_peer" clearable></el-input>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
+-          <el-button type="success" @click="toExport">{{ T('Export') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border max-height="750" @selection-change="handleSelectionChange">
+-        <el-table-column type="selection" align="center" width="50"/>
+-        <el-table-column prop="id" label="ID" align="center" width="100"/>
+-        <el-table-column :label="T('Peer')" prop="peer_id" align="center" width="120"/>
+-        <el-table-column :label="T('FromPeer')" prop="from_peer" align="center" width="120"/>
+-        <el-table-column :label="T('FromName')" prop="from_name" align="center" width="120"/>
+-        <el-table-column :label="T('Ip')" prop="ip" align="center" width="120"/>
+-        <el-table-column prop="type" :label="T('Type')" align="center" width="200">
++        </el-form-item><el-form-item><el-button type="primary" native-type="submit">{{ T('Filter') }}</el-button></el-form-item></el-form></template>
++ <template #actions><el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
++<el-button plain @click="toExport">{{ T('Export') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading" max-height="750" @selection-change="handleSelectionChange">
++        <el-table-column type="selection" align="left" width="50"/>
++        <el-table-column prop="id" label="ID" align="left" width="100"/>
++        <el-table-column :label="T('Peer')" prop="peer_id" align="left" width="120"/>
++        <el-table-column :label="T('FromPeer')" prop="from_peer" align="left" width="120"/>
++        <el-table-column :label="T('FromName')" prop="from_name" align="left" width="120"/>
++        <el-table-column :label="T('Ip')" prop="ip" align="left" width="120"/>
++        <el-table-column prop="type" :label="T('Type')" align="left" width="200">
+           <template #default="{row}">
+@@ -41,4 +33,4 @@
+         </el-table-column>
+-        <el-table-column prop="num" :label="T('Num')" align="center" width="100"/>
+-        <el-table-column :label="T('FileInfo')" align="center" width="300">
++        <el-table-column prop="num" :label="T('Num')" align="left" width="100"/>
++        <el-table-column :label="T('FileInfo')" align="left" width="300">
+           <template #default="{row}">
+@@ -46,4 +38,4 @@
+               <el-table size="small" :data="row.info?.files?.filter((v,k) => k<showDirFileNum)" fit>
+-                <el-table-column prop="0" :label="T('FileName')" align="center" width="150" show-overflow-tooltip></el-table-column>
+-                <el-table-column prop="1" :label="T('Size')" align="center">
++                <el-table-column prop="0" :label="T('FileName')" align="left" width="150" show-overflow-tooltip></el-table-column>
++                <el-table-column prop="1" :label="T('Size')" align="left">
+                   <template #default="{row:_row}">
+@@ -63,8 +55,8 @@
+         </el-table-column>
+-        <el-table-column prop="path" :label="T('Path')" align="center" width="150" show-overflow-tooltip/>
+-        <el-table-column prop="uuid" label="uuid" align="center" width="120" show-overflow-tooltip/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center" min-width="120"/>
+-        <el-table-column :label="T('Actions')" align="center" width="150" fixed="right">
++        <el-table-column prop="path" :label="T('Path')" align="left" width="150" show-overflow-tooltip/>
++        <el-table-column prop="uuid" label="uuid" align="left" width="120" show-overflow-tooltip/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left" min-width="120"/>
++        <el-table-column :label="T('Actions')" align="left" width="240" fixed="right">
+           <template #default="{row}">
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -72,5 +64,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -80,9 +70,8 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-    <el-dialog v-model="allFilesVisible" :title="T('File')">
++      </el-pagination></template>
++ <template #dialogs><el-dialog v-model="allFilesVisible" :title="T('File')">
+       <el-table :data="showFiles" max-height="800px">
+-        <el-table-column type="index" :label="T('IndexNum')" width="120" align="center"></el-table-column>
+-        <el-table-column prop="0" :label="T('FileName')" align="center"></el-table-column>
+-        <el-table-column prop="1" :label="T('Size')" align="center">
++        <el-table-column type="index" :label="T('IndexNum')" width="120" align="left"></el-table-column>
++        <el-table-column prop="0" :label="T('FileName')" align="left"></el-table-column>
++        <el-table-column prop="1" :label="T('Size')" align="left">
+           <template #default="{row:_row}">
+@@ -93,4 +82,4 @@
+       <el-button @click="allFilesVisible=false" style="margin-top: 20px;width: 100%" type="primary">{{ T('Close') }}</el-button>
+-    </el-dialog>
+-  </div>
++    </el-dialog></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/group/deviceGroupList.vue b/src/views/group/deviceGroupList.vue
+index adf9c09..56f1dfb 100644
+--- a/src/views/group/deviceGroupList.vue
++++ b/src/views/group/deviceGroupList.vue
+@@ -1,24 +1,15 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <!--        <el-form-item label="名称">
+-                  <el-input v-model="listQuery.name"></el-input>
+-                </el-form-item>-->
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toAdd">{{ T('Add') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border>
+-        <el-table-column prop="id" label="ID" align="center"></el-table-column>
+-        <el-table-column prop="name" :label="T('Name')" align="center"/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center">
++<resource-workbench :total="listRes.total">
++
++ <template #actions><el-button type="primary" @click="handlerQuery">{{ T('Refresh') }}</el-button>
++<el-button type="primary" @click="toAdd">{{ T('Add') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading">
++        <el-table-column prop="id" label="ID" align="left"></el-table-column>
++        <el-table-column prop="name" :label="T('Name')" align="left"/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="left"/>
++        <el-table-column :label="T('Actions')" align="left">
+           <template #default="{row}">
+-            <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -26,5 +17,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -34,6 +23,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-    <el-dialog v-model="formVisible" :title="!formData.id?T('Create'):T('Update')" width="800">
+-      <el-form class="dialog-form" ref="form" :model="formData" label-width="120px">
++      </el-pagination></template>
++ <template #dialogs><el-dialog v-model="formVisible" :title="!formData.id?T('Create'):T('Update')" width="800">
++      <el-form class="dialog-form" ref="form" :model="formData"  label-position="top">
+         <el-form-item :label="T('Name')" prop="name" required>
+@@ -46,4 +34,4 @@
+       </el-form>
+-    </el-dialog>
+-  </div>
++    </el-dialog></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/group/index.vue b/src/views/group/index.vue
+index 66a54a7..a811525 100644
+--- a/src/views/group/index.vue
++++ b/src/views/group/index.vue
+@@ -1,19 +1,10 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <!--        <el-form-item label="名称">
+-                  <el-input v-model="listQuery.name"></el-input>
+-                </el-form-item>-->
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toAdd">{{ T('Add') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border>
+-        <el-table-column prop="id" label="ID" align="center"></el-table-column>
+-        <el-table-column prop="name" :label="T('Name')" align="center"/>
+-        <el-table-column prop="type" :label="T('Type')" align="center">
++<resource-workbench :total="listRes.total">
++
++ <template #actions><el-button type="primary" @click="handlerQuery">{{ T('Refresh') }}</el-button>
++<el-button type="primary" @click="toAdd">{{ T('Add') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading">
++        <el-table-column prop="id" label="ID" align="left"></el-table-column>
++        <el-table-column prop="name" :label="T('Name')" align="left"/>
++        <el-table-column prop="type" :label="T('Type')" align="left">
+           <template #default="{row}">
+@@ -23,8 +14,8 @@
+         </el-table-column>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center">
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="left"/>
++        <el-table-column :label="T('Actions')" align="left">
+           <template #default="{row}">
+-            <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -32,5 +23,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -40,6 +29,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-    <el-dialog v-model="formVisible" :title="!formData.id?T('Create'):T('Update')" width="800">
+-      <el-form class="dialog-form" ref="form" :model="formData" label-width="120px">
++      </el-pagination></template>
++ <template #dialogs><el-dialog v-model="formVisible" :title="!formData.id?T('Create'):T('Update')" width="800">
++      <el-form class="dialog-form" ref="form" :model="formData"  label-position="top">
+         <el-form-item :label="T('Name')" prop="name" required>
+@@ -60,4 +48,4 @@
+       </el-form>
+-    </el-dialog>
+-  </div>
++    </el-dialog></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/login/log.vue b/src/views/login/log.vue
+index 7a30a38..aa52ffc 100644
+--- a/src/views/login/log.vue
++++ b/src/views/login/log.vue
+@@ -1,6 +1,4 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item :label="T('User')">
++<resource-workbench :total="listRes.total">
++ <template #filters><el-form label-position="top" @submit.prevent="handlerQuery"><el-form-item :label="T('User')">
+           <el-select v-model="listQuery.user_id" clearable>
+@@ -13,15 +11,9 @@
+           </el-select>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
+-          <el-button type="success" @click="toExport">{{ T('Export') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border @selection-change="handleSelectionChange">
+-        <el-table-column type="selection" align="center" width="50"/>
+-        <el-table-column prop="id" label="ID" align="center" width="100"/>
+-        <el-table-column :label="T('Owner')" align="center" width="120">
++        </el-form-item><el-form-item><el-button type="primary" native-type="submit">{{ T('Filter') }}</el-button></el-form-item></el-form></template>
++ <template #actions><el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
++<el-button plain @click="toExport">{{ T('Export') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading" @selection-change="handleSelectionChange">
++        <el-table-column type="selection" align="left" width="50"/>
++        <el-table-column prop="id" label="ID" align="left" width="100"/>
++        <el-table-column :label="T('Owner')" align="left" width="120">
+           <template #default="{row}">
+@@ -30,4 +22,4 @@
+         </el-table-column>
+-        <el-table-column prop="client" label="client" align="center" width="120"/>
+-        <el-table-column prop="peer.id" :label="T('Peer')" align="center">
++        <el-table-column prop="client" label="client" align="left" width="120"/>
++        <el-table-column prop="peer.id" :label="T('Peer')" align="left">
+           <template #default="{row}">
+@@ -36,10 +28,10 @@
+         </el-table-column>
+-        <el-table-column prop="uuid" label="uuid" align="center"/>
+-        <el-table-column prop="ip" label="ip" align="center" width="150"/>
+-        <el-table-column prop="type" label="type" align="center" width="100"/>
+-        <el-table-column prop="platform" label="Platform/UA" align="center" width="120" show-overflow-tooltip/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center" width="400">
++        <el-table-column prop="uuid" label="uuid" align="left"/>
++        <el-table-column prop="ip" label="ip" align="left" width="150"/>
++        <el-table-column prop="type" label="type" align="left" width="100"/>
++        <el-table-column prop="platform" label="Platform/UA" align="left" width="120" show-overflow-tooltip/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column :label="T('Actions')" align="left" width="240">
+           <template #default="{row}">
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -47,5 +39,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -55,5 +45,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-  </div>
++      </el-pagination></template>
++ <template #dialogs></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/my/info.vue b/src/views/my/info.vue
+index 8d4dc53..4a31a93 100644
+--- a/src/views/my/info.vue
++++ b/src/views/my/info.vue
+@@ -1,37 +1,96 @@
+ <template>
+-  <div>
+-    <el-card :title="T('Userinfo')" shadow="hover">
+-      <el-form class="info-form" ref="form" label-width="120px" label-suffix="：">
+-        <el-form-item :label="T('Username')">
+-          <div>{{ userStore.username }}</div>
+-        </el-form-item>
+-        <el-form-item :label="T('Email')">
+-          <div>{{ userStore.email }}</div>
+-        </el-form-item>
+-        <el-form-item :label="T('Password')" prop="password">
+-          <el-button type="danger" @click="showChangePwd">{{ T('ChangePassword') }}</el-button>
+-        </el-form-item>
+-        <el-form-item label="OIDC">
+-          <el-table :data="oidcData" border fit>
+-            <el-table-column :label="T('IdP')" prop="op" align="center"></el-table-column>
+-            <el-table-column :label="T('Status')" prop="status" align="center">
+-              <template #default="{ row }">
+-                <el-tag v-if="row.status === 1" type="success">{{ T('HasBind') }}</el-tag>
+-                <el-tag v-else type="danger">{{ T('NoBind') }}</el-tag>
+-              </template>
+-            </el-table-column>
+-            <el-table-column :label="T('Actions')" align="center" width="200">
+-              <template #default="{ row }">
+-                <el-button v-if="row.status === 1" type="danger" size="small" @click="toUnBind(row)">{{ T('UnBind') }}</el-button>
+-                <el-button v-else type="success" size="small" @click="toBind(row)">{{ T('ToBind') }}</el-button>
+-              </template>
+-            </el-table-column>
+-          </el-table>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card shadow="hover" style="margin-top: 20px">
+-      <div v-html="html"></div>
+-    </el-card>
+-    <changePwdDialog v-model:visible="changePwdVisible"></changePwdDialog>
++  <div class="overview-page">
++    <section class="overview-header">
++      <div>
++        <p class="eyebrow">{{ T('Overview') }} · RUSTDESK</p>
++        <h1>{{ T('Welcome back,') }} <span>{{ userStore.username }}</span></h1>
++        <p>{{ T('Your next connection starts here.') }}</p>
++      </div>
++      <div class="overview-protocol-pill" :title="T('Desktop client')">
++        <span class="wb-status-dot" aria-hidden="true"></span>
++        <span>{{ desktopClient === 'rustdeskmcp' ? 'RustDeskMCP · rustdeskmcp://' : 'RustDesk · rustdesk://' }}</span>
++      </div>
++    </section>
++
++    <div class="overview-grid">
++      <section class="connect-panel">
++        <p class="eyebrow">01 · {{ T('Quick connect') }}</p>
++        <h2>{{ T('Distance is just a number.') }}</h2>
++        <p>{{ T('Enter a device ID to open it in your RustDesk client.') }}</p>
++        <form class="connect-form" @submit.prevent="connect">
++          <span class="connect-prefix" aria-hidden="true">ID //</span>
++          <label class="sr-only" for="quick-device">{{ T('Device ID') }}</label>
++          <input id="quick-device" v-model="connectionId" :placeholder="T('Device ID')" maxlength="64" autocomplete="off">
++          <button type="submit">{{ T('Connect') }} <span aria-hidden="true">↗</span></button>
++        </form>
++        <div class="connect-footnote">
++          <el-icon><el-icon-monitor/></el-icon>
++          <span>{{ T('Opens in the installed RustDesk client') }}</span>
++        </div>
++      </section>
++
++      <section class="account-panel">
++        <p class="eyebrow">{{ T('Your account') }}</p>
++        <div class="account-identity">
++          <span class="account-monogram">{{ (userStore.username || '?').slice(0, 1).toUpperCase() }}</span>
++          <div>
++            <h2>{{ userStore.username }}</h2>
++            <p>{{ userStore.email || T('No email added') }}</p>
++          </div>
++        </div>
++        <button type="button" class="text-action" @click="showChangePwd">
++          <span>{{ T('ChangePassword') }}</span>
++          <span aria-hidden="true">↗</span>
++        </button>
++      </section>
++    </div>
++
++    <section v-if="shortcuts.length" class="shortcuts-section">
++      <div class="section-heading">
++        <h2>{{ T('Pick up where you need to be') }}</h2>
++        <span>{{ T('Quick access') }}</span>
++      </div>
++      <div class="overview-shortcuts">
++        <router-link v-for="(item, index) in shortcuts" :key="item.name" :to="{ name: item.name }">
++          <div class="shortcut-top">
++            <span class="shortcut-glyph-wrap">
++              <el-icon><component :is="'el-icon-' + item.meta.icon"/></el-icon>
++            </span>
++            <span class="shortcut-number">0{{ index + 1 }}</span>
++          </div>
++          <h3>{{ T(item.meta.title) }}</h3>
++          <span class="shortcut-link">{{ T('Open workspace') }} <span aria-hidden="true">↗</span></span>
++        </router-link>
++      </div>
++    </section>
++
++    <div class="overview-bottom-grid" :class="{ 'has-notes': !!html }">
++      <section class="identity-card">
++        <div class="identity-card-head">
++          <p class="eyebrow">02 · {{ T('Connected identities') }}</p>
++          <h2>{{ T('A simpler way in.') }}</h2>
++          <p>{{ T('Manage the sign-in providers linked to your account.') }}</p>
++        </div>
++        <div class="identity-list">
++          <div v-if="!oidcData.length" class="identity-empty">
++            <el-icon><el-icon-link/></el-icon>
++            <span>{{ T('No sign-in providers available') }}</span>
++          </div>
++          <div v-for="row in oidcData" :key="row.op" class="identity-row">
++            <span class="provider-initial">{{ row.op.slice(0, 1).toUpperCase() }}</span>
++            <strong>{{ row.op }}</strong>
++            <el-tag :type="row.status === 1 ? 'success' : 'info'">{{ row.status === 1 ? T('HasBind') : T('NoBind') }}</el-tag>
++            <el-button v-if="row.status === 1" type="danger" plain @click="toUnBind(row)">{{ T('UnBind') }}</el-button>
++            <el-button v-else @click="toBind(row)">{{ T('ToBind') }}</el-button>
++          </div>
++        </div>
++      </section>
++
++      <section v-if="html" class="workspace-hello">
++        <p class="eyebrow">{{ T('Workspace notes') }}</p>
++        <div v-html="html"></div>
++      </section>
++    </div>
++
++    <changePwdDialog v-model:visible="changePwdVisible"/>
+   </div>
+@@ -43,2 +102,3 @@
+   import { useUserStore } from '@/store/user'
++  import { useRouteStore } from '@/store/router'
+   import { useAppStore } from '@/store/app'
+@@ -46,5 +106,13 @@
+   import { myOauth } from '@/api/user'
+-  import { ElMessageBox } from 'element-plus'
++  import { ElMessage, ElMessageBox } from 'element-plus'
+   import { T } from '@/utils/i18n'
+   import { marked } from 'marked'
++  import { connectByClient, desktopClient } from '@/utils/peer'
++
++  const connectionId = ref('')
++  const connect = () => {
++    const id = connectionId.value.replace(/\s/g, '')
++    if (!/^[a-zA-Z0-9_-]{3,64}$/.test(id)) return ElMessage.warning(T('Enter a valid device ID'))
++    connectByClient(id)
++  }
+
+@@ -52,2 +120,9 @@
+   const userStore = useUserStore()
++  const routeStore = useRouteStore()
++  const shortcuts = computed(() => {
++    const routes = routeStore.routes.flatMap(route => route.children || [])
++    return ['MyPeer', 'MyAddressBookList', 'Peer', 'UserList']
++      .map(name => routes.find(route => route.name === name && !route.meta?.hide))
++      .filter(Boolean)
++  })
+   const changePwdVisible = ref(false)
+@@ -60,5 +135,4 @@
+     if (res) {
+-      oidcData.value = res.data
++      oidcData.value = Array.isArray(res.data) ? res.data : []
+     }
+-
+   }
+@@ -68,3 +142,3 @@
+     if (res) {
+-      const { code, url } = res.data
++      const { url } = res.data
+       window.open(url)
+@@ -85,15 +159,8 @@
+     }
+-
+   }
+
+-  const html = computed(_ => marked(appStore.setting.hello||''))
+-
++  const html = computed(_ => {
++    const raw = (appStore.setting.hello || '').trim()
++    return raw ? marked(raw) : ''
++  })
+ </script>
+-
+-<style scoped lang="scss">
+-.info-form {
+-  width: 600px;
+-  margin: 0 auto;
+-
+-}
+-</style>
+diff --git a/src/views/my/login_log/index.vue b/src/views/my/login_log/index.vue
+index dc4e4fc..8a8f010 100644
+--- a/src/views/my/login_log/index.vue
++++ b/src/views/my/login_log/index.vue
+@@ -1,16 +1,10 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border @selection-change="handleSelectionChange">
+-        <el-table-column type="selection" align="center" width="50"/>
+-        <el-table-column prop="client" label="client" align="center" width="120"/>
+-        <el-table-column prop="peer.id" :label="T('Peer')" align="center">
++<resource-workbench :total="listRes.total">
++
++ <template #actions><el-button type="primary" @click="handlerQuery">{{ T('Refresh') }}</el-button>
++<el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading" @selection-change="handleSelectionChange">
++        <el-table-column type="selection" align="left" width="50"/>
++        <el-table-column prop="client" label="client" align="left" width="120"/>
++        <el-table-column prop="peer.id" :label="T('Peer')" align="left">
+           <template #default="{row}">
+@@ -19,10 +13,10 @@
+         </el-table-column>
+-        <el-table-column prop="uuid" label="uuid" align="center"/>
+-        <el-table-column prop="ip" label="ip" align="center" width="150"/>
+-        <el-table-column prop="type" label="type" align="center" width="100"/>
+-        <el-table-column prop="platform" label="Platform/UA" align="center" width="120" show-overflow-tooltip/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center" width="400">
++        <el-table-column prop="uuid" label="uuid" align="left"/>
++        <el-table-column prop="ip" label="ip" align="left" width="150"/>
++        <el-table-column prop="type" label="type" align="left" width="100"/>
++        <el-table-column prop="platform" label="Platform/UA" align="left" width="120" show-overflow-tooltip/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column :label="T('Actions')" align="left" width="240">
+           <template #default="{row}">
+-            <el-button type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -30,5 +24,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -38,5 +30,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-  </div>
++      </el-pagination></template>
++ <template #dialogs></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/user/edit.vue b/src/views/user/edit.vue
+index 79a7661..3d32aa1 100644
+--- a/src/views/user/edit.vue
++++ b/src/views/user/edit.vue
+@@ -1,4 +1,4 @@
+ <template>
+-  <div class="form-card">
+-    <el-form ref="root" label-width="120px" :model="form" :rules="rules">
++  <div class="member-editor"><aside><p class="eyebrow">{{ T('Team') }}</p><h2>{{ T('Account details') }}</h2><p>{{ T('Set up identity and access for this member.') }}</p></aside><section class="form-card">
++    <el-form ref="root" label-position="top" class="member-form" :model="form" :rules="rules">
+       <el-form-item :label="T('Username')" prop="username">
+@@ -42,3 +42,3 @@
+     </el-form>
+-  </div>
++  </section></div>
+ </template>
+diff --git a/src/views/user/index.vue b/src/views/user/index.vue
+index bd02775..289f45b 100644
+--- a/src/views/user/index.vue
++++ b/src/views/user/index.vue
+@@ -1,22 +1,14 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item :label="T('Username')">
++<resource-workbench :total="listRes.total">
++ <template #filters><el-form label-position="top" @submit.prevent="handlerQuery"><el-form-item :label="T('Username')">
+           <el-input v-model="listQuery.username"></el-input>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toAdd">{{ T('Add') }}</el-button>
+-          <el-button type="success" @click="toExport">{{ T('Export') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border>
+-        <el-table-column prop="id" label="ID" align="center"></el-table-column>
+-        <el-table-column prop="username" :label="T('Username')" align="center"/>
+-        <el-table-column prop="email" :label="T('Email')" align="center"/>
+-        <el-table-column prop="nickname" :label="T('Nickname')" align="center"/>
+-        <el-table-column :label="T('Group')" align="center">
++        </el-form-item><el-form-item><el-button type="primary" native-type="submit">{{ T('Filter') }}</el-button></el-form-item></el-form></template>
++ <template #actions><el-button type="primary" @click="toAdd">{{ T('Add') }}</el-button>
++<el-button plain @click="toExport">{{ T('Export') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading">
++        <el-table-column prop="id" label="ID" align="left"></el-table-column>
++        <el-table-column prop="username" :label="T('Username')" align="left"/>
++        <el-table-column prop="email" :label="T('Email')" align="left"/>
++        <el-table-column prop="nickname" :label="T('Nickname')" align="left"/>
++        <el-table-column :label="T('Group')" align="left">
+           <template #default="{row}">
+@@ -26,3 +18,3 @@
+         </el-table-column>
+-        <el-table-column :label="T('Status')" align="center">
++        <el-table-column :label="T('Status')" align="left">
+           <template #default="{row}">
+@@ -35,12 +27,12 @@
+         </el-table-column>
+-        <el-table-column prop="remark" :label="T('Remark')" align="center"/>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="center"/>
+-        <el-table-column :label="T('Actions')" align="center" width="650">
++        <el-table-column prop="remark" :label="T('Remark')" align="left"/>
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column prop="updated_at" :label="T('UpdatedAt')" align="left"/>
++        <el-table-column :label="T('Actions')" align="left" width="240">
+           <template #default="{row}">
+-            <el-button @click="toTag(row)">{{ T('UserTags') }}</el-button>
+-            <el-button @click="toAddressBook(row)">{{ T('UserAddressBook') }}</el-button>
+-            <el-button @click="toEdit(row)">{{ T('Edit') }}</el-button>
+-            <el-button type="warning" @click="changePass(row)">{{ T('ResetPassword') }}</el-button>
+-            <el-button type="danger" @click="remove(row)">{{ T('Delete') }}</el-button>
++            <el-button link @click="toTag(row)">{{ T('UserTags') }}</el-button>
++            <el-button link @click="toAddressBook(row)">{{ T('UserAddressBook') }}</el-button>
++            <el-button link @click="toEdit(row)">{{ T('Edit') }}</el-button>
++            <el-button link type="warning" @click="changePass(row)">{{ T('ResetPassword') }}</el-button>
++            <el-button link type="danger" @click="remove(row)">{{ T('Delete') }}</el-button>
+           </template>
+@@ -48,5 +40,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -56,5 +46,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-  </div>
++      </el-pagination></template>
++ <template #dialogs></template>
++ </resource-workbench>
+ </template>
+diff --git a/src/views/user/token.vue b/src/views/user/token.vue
+index 3067672..04d0296 100644
+--- a/src/views/user/token.vue
++++ b/src/views/user/token.vue
+@@ -1,6 +1,4 @@
+ <template>
+-  <div>
+-    <el-card class="list-query" shadow="hover">
+-      <el-form inline label-width="80px">
+-        <el-form-item :label="T('User')">
++<resource-workbench :total="listRes.total">
++ <template #filters><el-form label-position="top" @submit.prevent="handlerQuery"><el-form-item :label="T('User')">
+           <el-select v-model="listQuery.user_id" clearable>
+@@ -13,14 +11,8 @@
+           </el-select>
+-        </el-form-item>
+-        <el-form-item>
+-          <el-button type="primary" @click="handlerQuery">{{ T('Filter') }}</el-button>
+-          <el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button>
+-        </el-form-item>
+-      </el-form>
+-    </el-card>
+-    <el-card class="list-body" shadow="hover">
+-      <el-table :data="listRes.list" v-loading="listRes.loading" border @selection-change="handleSelectionChange">
+-        <el-table-column type="selection" align="center" width="50"/>
+-        <el-table-column prop="id" label="id" align="center" width="100"/>
+-        <el-table-column :label="T('Owner')" align="center">
++        </el-form-item><el-form-item><el-button type="primary" native-type="submit">{{ T('Filter') }}</el-button></el-form-item></el-form></template>
++ <template #actions><el-button type="danger" @click="toBatchDelete">{{ T('BatchDelete') }}</el-button></template>
++ <el-table :data="listRes.list" v-loading="listRes.loading" @selection-change="handleSelectionChange">
++        <el-table-column type="selection" align="left" width="50"/>
++        <el-table-column prop="id" label="id" align="left" width="100"/>
++        <el-table-column :label="T('Owner')" align="left">
+           <template #default="{row}">
+@@ -29,3 +21,3 @@
+         </el-table-column>
+-        <el-table-column :label="T('Token')" align="center">
++        <el-table-column :label="T('Token')" align="left">
+           <template #default="{row}">
+@@ -34,4 +26,4 @@
+         </el-table-column>
+-        <el-table-column prop="created_at" :label="T('CreatedAt')" align="center"/>
+-        <el-table-column :label="T('ExpireTime')" prop="expired_at" align="center">
++        <el-table-column prop="created_at" :label="T('CreatedAt')" align="left"/>
++        <el-table-column :label="T('ExpireTime')" prop="expired_at" align="left">
+           <template #default="{row}">
+@@ -40,5 +32,5 @@
+         </el-table-column>
+-        <el-table-column :label="T('Actions')" align="center" width="400">
++        <el-table-column :label="T('Actions')" align="left" width="240">
+           <template #default="{row}">
+-            <el-button type="danger" @click="del(row)">{{ T('Logout') }}</el-button>
++            <el-button link type="danger" @click="del(row)">{{ T('Logout') }}</el-button>
+           </template>
+@@ -46,5 +38,3 @@
+       </el-table>
+-    </el-card>
+-    <el-card class="list-page" shadow="hover">
+-      <el-pagination background
++ <template #pagination><el-pagination background
+                      layout="prev, pager, next, sizes, jumper"
+@@ -54,5 +44,5 @@
+                      :total="listRes.total">
+-      </el-pagination>
+-    </el-card>
+-  </div>
++      </el-pagination></template>
++ <template #dialogs></template>
++ </resource-workbench>
+ </template>
