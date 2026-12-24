@@ -51,3 +51,22 @@ func checkLocalPasswords(tx *gorm.DB) error {
 	}
 	return nil
 }
+
+// An operator name can differ from its OAuth type. No identity may depend on
+// third_type alone, and removing the column must never change account links.
+func checkOAuthBindings(tx *gorm.DB) error {
+	var conflicts int64
+	err := tx.Raw(`SELECT COUNT(*) FROM user_thirds b
+ LEFT JOIN users u ON u.id=b.user_id
+ WHERE u.id IS NULL OR NULLIF(trim(b.open_id),'') IS NULL
+ OR NULLIF(trim(b.op),'') IS NULL OR NULLIF(trim(b.oauth_type),'') IS NULL
+ OR (b.third_type<>'' AND b.third_type<>b.oauth_type AND b.third_type<>b.op)
+ OR NOT EXISTS (SELECT 1 FROM oauths p WHERE p.op=b.op AND p.oauth_type=b.oauth_type)`).Scan(&conflicts).Error
+	if err != nil {
+		return err
+	}
+	if conflicts != 0 {
+		return fmt.Errorf("resolve %d inconsistent OAuth bindings before upgrade", conflicts)
+	}
+	return nil
+}

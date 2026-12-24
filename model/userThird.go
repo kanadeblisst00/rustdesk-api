@@ -8,9 +8,7 @@ type UserThird struct {
 	IdModel
 	UserId uint `json:"user_id" gorm:"not null;index"`
 	OauthUser
-	UnionId string `json:"union_id" gorm:"default:'';not null;"`
-	// OauthType  	   	string 		`json:"oauth_type" gorm:"not null;"`
-	ThirdType string `json:"third_type" gorm:"default:'';not null;"` //deprecated
+	UnionId   string `json:"union_id" gorm:"default:'';not null;"`
 	OauthType string `json:"oauth_type" gorm:"default:'';not null;"`
 	Op        string `json:"op" gorm:"default:'';not null;"`
 	TimeModel

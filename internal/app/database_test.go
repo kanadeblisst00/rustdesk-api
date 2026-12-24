@@ -192,12 +192,19 @@ func TestDatabaseStructure(t *testing.T) {
 	}
 }
 
-func TestDatabasePasswordFormats(t *testing.T) {
+func database269(t *testing.T) (*Runtime, *gorm.DB) {
+	t.Helper()
 	a, db := databaseApp(t)
 	if err := db.Migrator().CreateTable(databaseModels()...); err != nil {
 		t.Fatal(err)
 	}
+	mustDB(t, db.Exec("ALTER TABLE user_thirds ADD COLUMN third_type text NOT NULL DEFAULT ''"))
 	mustDB(t, db.Create(&model.Version{Version: 269}))
+	return a, db
+}
+
+func TestDatabasePasswordFormats(t *testing.T) {
+	a, db := database269(t)
 	hash, err := bcrypt.GenerateFromPassword([]byte("test-password"), bcrypt.MinCost)
 	if err != nil {
 		t.Fatal(err)
@@ -220,4 +227,50 @@ func TestDatabasePasswordFormats(t *testing.T) {
 		t.Fatal(err)
 	}
 	countRows(t, db.Where("password = ?", ""), &model.User{}, 1)
+}
+
+func TestDatabaseOAuthCutover(t *testing.T) {
+	a, db := database269(t)
+	u := model.User{Username: "existing", Email: "local@example.test"}
+	mustDB(t, db.Create(&u))
+	binding := model.UserThird{}
+	binding.FromOauthUser(u.Id, &model.OauthUser{OpenId: "provider-sub", Email: "external@example.test"}, "oidc", "company")
+	mustDB(t, db.Create(&binding))
+	mustDB(t, db.Model(&binding).UpdateColumn("third_type", "oidc"))
+	reject := func() {
+		t.Helper()
+		if err := a.InitializeDatabase(db); err == nil || !strings.Contains(err.Error(), "1 inconsistent OAuth") {
+			t.Fatalf("expected binding conflict, got %v", err)
+		}
+		if !db.Migrator().HasColumn("user_thirds", "third_type") {
+			t.Fatal("lost legacy field on rejection")
+		}
+		countRows(t, db, &model.Version{}, 1)
+	}
+	reject()
+	mustDB(t, db.Create(&model.Oauth{Op: "company", OauthType: "oidc"}))
+	mustDB(t, db.Model(&binding).UpdateColumn("third_type", "other"))
+	reject()
+	mustDB(t, db.Model(&binding).UpdateColumn("third_type", "oidc"))
+	restore := failVersionWrite(t, db)
+	if err := a.InitializeDatabase(db); err == nil || !strings.Contains(err.Error(), "injected version failure") {
+		t.Fatalf("expected failure: %v", err)
+	}
+	restore()
+	countRows(t, db.Where("third_type = ?", "oidc"), &model.UserThird{}, 1)
+	countRows(t, db, &model.Version{}, 1)
+	parallelBoot(t, a, db)
+	if db.Migrator().HasColumn("user_thirds", "third_type") {
+		t.Fatal("retired field still present")
+	}
+	countRows(t, db, &model.Version{}, 2)
+	countRows(t, db.Where("version = ?", DatabaseVersion), &model.Version{}, 1)
+	countRows(t, db, &model.User{}, 1)
+	countRows(t, db, &model.Group{}, 0)
+	countRows(t, db.Where("email = ?", u.Email), &model.User{}, 1)
+	var kept model.UserThird
+	mustDB(t, db.First(&kept))
+	if kept.Op != binding.Op || kept.OauthType != binding.OauthType || kept.UserId != u.Id || kept.OpenId != binding.OpenId || kept.Email != binding.Email {
+		t.Fatal("OAuth binding changed")
+	}
 }

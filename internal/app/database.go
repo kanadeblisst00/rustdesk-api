@@ -14,7 +14,7 @@ import (
 
 const (
 	minimumDatabaseVersion = 269
-	DatabaseVersion        = 269
+	DatabaseVersion        = 270
 )
 
 func databaseModels() []any {
@@ -90,10 +90,27 @@ func (a *Runtime) InitializeDatabase(db *gorm.DB) error {
 		if previous.Id == 0 || previous.Version < minimumDatabaseVersion || previous.Version > DatabaseVersion {
 			return fmt.Errorf("unsupported database version %d (expected %d..%d)", previous.Version, minimumDatabaseVersion, DatabaseVersion)
 		}
-		if err := validateDatabase(tx, tables); err != nil {
+		if err := validateDatabase(tx, tables, previous.Version); err != nil {
 			return err
 		}
-		return checkLocalPasswords(tx)
+		if previous.Version == DatabaseVersion {
+			return nil
+		}
+		if tx.Dialector.Name() == "postgres" {
+			if err := tx.Exec("LOCK TABLE users, oauths, user_thirds, user_tokens, peers IN SHARE ROW EXCLUSIVE MODE").Error; err != nil {
+				return err
+			}
+		}
+		if err := checkLocalPasswords(tx); err != nil {
+			return err
+		}
+		if err := checkOAuthBindings(tx); err != nil {
+			return err
+		}
+		if err := tx.Exec("ALTER TABLE user_thirds DROP COLUMN third_type").Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.Version{Version: DatabaseVersion}).Error
 	})
 	if err != nil {
 		return fmt.Errorf("database initialization failed: %w", err)
@@ -106,7 +123,21 @@ func (a *Runtime) InitializeDatabase(db *gorm.DB) error {
 
 // Read column names without fetching any account or session data. Existing
 // databases must be validated before any migration is allowed to write.
-func validateDatabase(tx *gorm.DB, tables []string) error {
+func validateDatabase(tx *gorm.DB, tables []string, version uint) error {
+	// Avoid caching a SELECT * result across a PostgreSQL column removal.
+	query := `SELECT t.name AS table_name, c.name AS column_name
+ FROM sqlite_master t JOIN pragma_table_info(t.name) c WHERE t.type='table'`
+	if tx.Dialector.Name() == "postgres" {
+		query = `SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=current_schema()`
+	}
+	var fields []struct{ TableName, ColumnName string }
+	if err := tx.Raw(query).Scan(&fields).Error; err != nil {
+		return err
+	}
+	byTable := make(map[string][]string)
+	for _, field := range fields {
+		byTable[field.TableName] = append(byTable[field.TableName], field.ColumnName)
+	}
 	for _, m := range databaseModels() {
 		stmt := &gorm.Statement{DB: tx}
 		if err := stmt.Parse(m); err != nil {
@@ -115,14 +146,9 @@ func validateDatabase(tx *gorm.DB, tables []string) error {
 		if !slices.Contains(tables, stmt.Table) {
 			return fmt.Errorf("missing table %s", stmt.Table)
 		}
-		rows, err := tx.Model(m).Limit(0).Rows()
-		if err != nil {
-			return err
-		}
-		columns, err := rows.Columns()
-		rows.Close()
-		if err != nil {
-			return err
+		columns := byTable[stmt.Table]
+		if stmt.Table == "user_thirds" && slices.Contains(columns, "third_type") != (version < 270) {
+			return fmt.Errorf("user_thirds.third_type does not match version %d", version)
 		}
 		for _, name := range stmt.Schema.DBNames {
 			if !slices.Contains(columns, name) {
