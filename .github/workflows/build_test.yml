@@ -39,6 +39,8 @@ env:
 jobs:
   validate:
     uses: ./.github/workflows/validate.yml
+    with:
+      package_admin: true
   build:
     needs: validate
     runs-on: ubuntu-latest
@@ -55,72 +57,18 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - uses: actions/checkout@v4
-        with:
-          repository: lejianwen/rustdesk-api-web
-          path: rustdesk-api-web
-          ref: 3998c2a9213fcd047252776d0f0db33e6717026c
-
       - name: Set up Go environment
         uses: actions/setup-go@v4
         with:
           go-version: '1.23.10'  # 选择 Go 版本
 
-      - name: Set up npm
-        uses: actions/setup-node@v2
+      - name: Download verified admin assets
+        uses: actions/download-artifact@v4
         with:
-          node-version: '20'
-
-      - name: build rustdesk-api-web
-        run: |
-          sh scripts/build-admin.sh rustdesk-api-web
-          mkdir -p resources/admin/
-          cp -ar rustdesk-api-web/dist/. resources/admin/
-
-      - name: Verify locked dependencies
-        run: |
-          go mod download
-          go mod verify
-          git diff --exit-code -- go.mod go.sum
-
-      - name: swag
-        run: |
-          go install github.com/swaggo/swag/cmd/swag@v1.16.3
-          go generate generate_api.go
+          name: admin-frontend
 
       - name: Build for ${{ matrix.job.goos }}-${{ matrix.job.platform }}
-        run: |
-          mkdir release -p
-          cp -ar resources release/
-          cp -ar docs release/
-          cp -ar conf release/
-          mkdir -p release/data
-          mkdir -p release/runtime
-          if [ "${{ matrix.job.goos }}" = "windows" ]; then
-            sudo apt-get install gcc-mingw-w64-x86-64 zip -y
-            GOOS=${{ matrix.job.goos }} GOARCH=${{ matrix.job.platform }} CC=x86_64-w64-mingw32-gcc CGO_LDFLAGS="-static" CGO_ENABLED=1 go build -mod=readonly -ldflags "-s -w" -o ./release/apimain.exe ./cmd/apimain.go
-            echo @echo off > release/start.bat
-            echo cmd /c \"%~dp0apimain.exe\" >> release/start.bat
-            zip -r ${{ matrix.job.goos}}-${{ matrix.job.platform }}.${{matrix.job.file_ext}} ./release
-          else
-            if [ "${{ matrix.job.platform }}" = "arm64" ]; then
-                wget https://musl.ljw.red/aarch64-linux-musl-cross.tgz
-                sha256sum --check scripts/toolchains-aarch64.sha256
-                tar -xf aarch64-linux-musl-cross.tgz
-                export PATH=$PATH:$PWD/aarch64-linux-musl-cross/bin
-                GOOS=${{ matrix.job.goos }} GOARCH=${{ matrix.job.platform }} CC=aarch64-linux-musl-gcc CGO_LDFLAGS="-static" CGO_ENABLED=1 go build -mod=readonly -ldflags "-s -w" -o ./release/apimain ./cmd/apimain.go
-            elif [ "${{ matrix.job.platform }}" = "armv7l" ]; then
-                wget https://musl.ljw.red/armv7l-linux-musleabihf-cross.tgz
-                sha256sum --check scripts/toolchains-armv7l.sha256
-                tar -xf armv7l-linux-musleabihf-cross.tgz
-                export PATH=$PATH:$PWD/armv7l-linux-musleabihf-cross/bin
-                GOOS=${{ matrix.job.goos }} GOARCH=arm GOARM=7 CC=armv7l-linux-musleabihf-gcc CGO_LDFLAGS="-static" CGO_ENABLED=1 go build -mod=readonly -ldflags "-s -w" -o ./release/apimain ./cmd/apimain.go
-            else
-              sudo apt-get install musl musl-dev musl-tools -y
-              GOOS=${{ matrix.job.goos }} GOARCH=${{ matrix.job.platform }} CC=musl-gcc CGO_LDFLAGS="-static" CGO_ENABLED=1 go build -mod=readonly -ldflags "-s -w" -o ./release/apimain ./cmd/apimain.go
-            fi
-            tar -czf ${{ matrix.job.goos}}-${{ matrix.job.platform }}.${{matrix.job.file_ext}} ./release
-          fi
+        run: sh scripts/build-release.sh "${{ matrix.job.goos }}" "${{ matrix.job.platform }}" "${{ matrix.job.file_ext }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

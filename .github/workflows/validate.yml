@@ -5,6 +5,11 @@ on:
   push:
     branches: ['**']
   workflow_call:
+    inputs:
+      package_admin:
+        description: Share the verified frontend with the release matrix
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,5 +69,18 @@ jobs:
         with:
           node-version: '20'
       - name: Verify patched frontend and build
+        run: sh scripts/build-admin.sh rustdesk-api-web
+      - name: Package verified admin assets
+        if: inputs.package_admin
         run: |
-          sh scripts/build-admin.sh rustdesk-api-web
+          tar -czf admin.tar.gz -C rustdesk-api-web/dist .
+          sha256sum admin.tar.gz > admin.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        if: inputs.package_admin
+        with:
+          name: admin-frontend
+          path: |
+            admin.tar.gz
+            admin.tar.gz.sha256
+          if-no-files-found: error
+          overwrite: true
