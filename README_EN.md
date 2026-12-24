@@ -265,10 +265,10 @@ Download the release from [release](https://github.com/lejianwen/rustdesk-api/re
 
 4. Run:
     ```bash
-    # Run directly
-   go run cmd/apimain.go
-   # Or generate and run the API using generate_api.go
+   # Optionally regenerate both Swagger specifications with swag v1.16.3
    go generate generate_api.go
+   # Start the API
+   go run ./cmd
    ```
    > **Note:** When using `go run` or the compiled binary, the `conf` and `resources`
    > directories must exist relative to the current working directory. If you run
