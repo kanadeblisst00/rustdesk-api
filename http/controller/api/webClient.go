@@ -40,14 +40,9 @@ func (i *WebClient) ServerConfig(c *gin.Context) {
 		pp.FromAddressBook(ab)
 		peers[ab.Id] = pp
 	}
-	response.Success(
-		c,
-		gin.H{
-			"id_server": i.Config.Rustdesk.IdServer,
-			"key":       i.Config.Rustdesk.Key,
-			"peers":     peers,
-		},
-	)
+	config := i.connectionConfig()
+	config["peers"] = peers
+	response.Success(c, config)
 }
 
 // SharedPeer 分享的peer
@@ -90,11 +85,9 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 	pp.FromShareRecord(sr)
 	pp.Info.Username = ab.Username
 	pp.Info.Hostname = ab.Hostname
-	response.Success(c, gin.H{
-		"id_server": i.Config.Rustdesk.IdServer,
-		"key":       i.Config.Rustdesk.Key,
-		"peer":      pp,
-	})
+	config := i.connectionConfig()
+	config["peer"] = pp
+	response.Success(c, config)
 }
 
 // ServerConfigV2 服务配置
@@ -108,11 +101,9 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 // @Router /server-config-v2 [post]
 // @Security BearerAuth
 func (i *WebClient) ServerConfigV2(c *gin.Context) {
-	response.Success(
-		c,
-		gin.H{
-			"id_server": i.Config.Rustdesk.IdServer,
-			"key":       i.Config.Rustdesk.Key,
-		},
-	)
+	response.Success(c, i.connectionConfig())
+}
+
+func (i *WebClient) connectionConfig() gin.H {
+	return gin.H{"id_server": i.Config.Rustdesk.IdServer, "key": i.Config.Rustdesk.Key}
 }

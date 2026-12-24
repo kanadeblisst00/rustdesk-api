@@ -1,8 +1,8 @@
 package admin
 
 import (
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -47,16 +47,9 @@ func (co *Config) ServerConfig(c *gin.Context) {
 // @Router /admin/config/app [get]
 // @Security token
 func (co *Config) AppConfig(c *gin.Context) {
-	webClientPath := ""
-	if co.Config.App.WebClient == 1 {
-		webClientPath = "/webclient/"
-		if index, err := os.Stat(filepath.Join(co.Config.Gin.ResourcesPath, "web2", "index.html")); err == nil && index.Mode().IsRegular() {
-			webClientPath = "/webclient2/"
-		}
-	}
 	response.Success(c, &gin.H{
 		"web_client":      co.Config.App.WebClient,
-		"web_client_path": webClientPath,
+		"web_client_path": controller.InstalledWebClient(co.Config),
 	})
 }
 

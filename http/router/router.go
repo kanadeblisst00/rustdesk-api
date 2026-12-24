@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller/web"
 	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 )
@@ -16,11 +17,8 @@ func (r Routes) WebInit(g *gin.Engine) {
 
 	if r.Config.App.WebClient == 1 {
 		g.GET("/webclient-config/index.js", i.ConfigJs)
-	}
-
-	if r.Config.App.WebClient == 1 {
-		g.StaticFS("/webclient", http.Dir(r.Config.Gin.ResourcesPath+"/web"))
-		g.StaticFS("/webclient2", http.Dir(r.Config.Gin.ResourcesPath+"/web2"))
+		g.StaticFS(controller.WebClientPath, http.Dir(r.Config.Gin.ResourcesPath+"/web"))
+		g.StaticFS(controller.WebClientV2Path, http.Dir(r.Config.Gin.ResourcesPath+"/web2"))
 	}
 	g.StaticFS("/_admin", http.Dir(r.Config.Gin.ResourcesPath+"/admin"))
 }

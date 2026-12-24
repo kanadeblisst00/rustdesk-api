@@ -462,6 +462,9 @@ func TestAuthenticationRoutes(t *testing.T) {
 	t.Run("additional security boundaries", func(t *testing.T) {
 		testSecurityReview(t, rt, db, handler, admin, user)
 	})
+	t.Run("web login and guest shares", func(t *testing.T) {
+		testWebClient(t, db, handler, user.Id)
+	})
 	t.Run("address book protocol", func(t *testing.T) { testBookHTTP(t, rt, db, handler); testAdminBookScopes(t, rt, db, handler) })
 	t.Run("reporting retries and device identity", func(t *testing.T) {
 		testReportingRoutes(t, rt, db, handler)
