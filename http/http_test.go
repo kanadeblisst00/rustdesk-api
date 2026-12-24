@@ -364,6 +364,39 @@ func TestAuthenticationRoutes(t *testing.T) {
 		}
 	})
 
+	addProvider := func(t *testing.T, name string) {
+		t.Helper()
+		provider := model.Oauth{Op: name, OauthType: model.OauthTypeOidc}
+		if err := db.Create(&provider).Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := db.Delete(&provider).Error; err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	t.Run("client login options use a single common OIDC list", func(t *testing.T) {
+		before := rt.Config.App.WebSso
+		t.Cleanup(func() { rt.Config.App.WebSso = before })
+		check := func(sso bool, want string) {
+			t.Helper()
+			rt.Config.App.WebSso = sso
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequest("GET", "/api/login-options", nil))
+			var options []string
+			if err := json.Unmarshal(rec.Body.Bytes(), &options); err != nil || rec.Code != stdhttp.StatusOK ||
+				len(options) != 1 || options[0] != "common-oidc/"+want {
+				t.Fatalf("web SSO %t: unexpected client options %q (HTTP %d)", sso, options, rec.Code)
+			}
+		}
+		check(false, "[]")
+		check(true, `[{"name":"webauth"}]`)
+		addProvider(t, "company")
+		check(false, `[{"name":"company"}]`)
+		check(true, `[{"name":"company"},{"name":"webauth"}]`)
+	})
+
 	t.Run("auto OIDC needs disabled passwords and exactly one provider", func(t *testing.T) {
 		settings := rt.Config.App
 		t.Cleanup(func() { rt.Config.App = settings })
@@ -377,22 +410,10 @@ func TestAuthenticationRoutes(t *testing.T) {
 			}
 		}
 		check(true, false)
-		add := func(name string) {
-			t.Helper()
-			provider := model.Oauth{Op: name, OauthType: model.OauthTypeOidc}
-			if err := db.Create(&provider).Error; err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() {
-				if err := db.Delete(&provider).Error; err != nil {
-					t.Error(err)
-				}
-			})
-		}
-		add("first")
+		addProvider(t, "first")
 		check(false, false)
 		check(true, true)
-		add("second")
+		addProvider(t, "second")
 		check(true, false)
 	})
 

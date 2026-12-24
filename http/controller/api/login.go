@@ -79,7 +79,7 @@ func (l *Login) LoginOptions(c *gin.Context) {
 	if l.Config.App.WebSso {
 		ops = append(ops, model.OauthTypeWebauth)
 	}
-	var oidcItems []map[string]string
+	oidcItems := make([]map[string]string, 0, len(ops))
 	for _, v := range ops {
 		oidcItems = append(oidcItems, map[string]string{"name": v})
 	}
@@ -88,12 +88,7 @@ func (l *Login) LoginOptions(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "SystemError")+err.Error())
 		return
 	}
-	var res []string
-	res = append(res, "common-oidc/"+string(common))
-	for _, v := range ops {
-		res = append(res, "oidc/"+v)
-	}
-	c.JSON(http.StatusOK, res)
+	c.JSON(http.StatusOK, []string{"common-oidc/" + string(common)})
 }
 
 // Logout
