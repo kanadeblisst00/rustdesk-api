@@ -108,35 +108,6 @@ func (ps *PeerService) InfoByRowId(id uint) *model.Peer {
 	return p
 }
 
-// ListByUserIds 根据用户id取列表
-func (ps *PeerService) ListByUserIds(userIds []uint, page, pageSize uint) (res *model.PeerList) {
-	res = &model.PeerList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := ps.db.Model(&model.Peer{})
-	tx.Where("user_id in (?)", userIds)
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.Peers)
-	return
-}
-
-func (ps *PeerService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.PeerList) {
-	res = &model.PeerList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := ps.db.Model(&model.Peer{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.Peers)
-	return
-}
-
 // Create 创建
 func (ps *PeerService) Create(u *model.Peer) error {
 	res := ps.db.Create(u).Error

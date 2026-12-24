@@ -34,34 +34,6 @@ func (s *AddressBookService) InfoByRowId(id uint) *model.AddressBook {
 	s.db.Where("row_id = ?", id).First(p)
 	return p
 }
-func (s *AddressBookService) ListByUserId(userId, page, pageSize uint) (res *model.AddressBookList) {
-	res = s.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("user_id = ?", userId)
-	})
-	return
-}
-func (s *AddressBookService) ListByUserIds(userIds []uint, page, pageSize uint) (res *model.AddressBookList) {
-	res = s.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("user_id in (?)", userIds)
-	})
-	return
-}
-
-func (s *AddressBookService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AddressBookList) {
-	res = &model.AddressBookList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := s.db.Model(&model.AddressBook{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.AddressBooks)
-	return
-}
-
 func (s *AddressBookService) FromPeer(peer *model.Peer) (a *model.AddressBook) {
 	a = &model.AddressBook{}
 	a.Id = peer.Id
@@ -125,37 +97,11 @@ func (s *AddressBookService) PlatformFromOs(os string) string {
 	}
 	return ""
 }
-func (s *AddressBookService) ListByUserIdAndCollectionId(userId, cid, page, pageSize uint) (res *model.AddressBookList) {
-	res = s.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("user_id = ? and collection_id = ?", userId, cid)
-	})
-	return
-}
-func (s *AddressBookService) ListCollection(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AddressBookCollectionList) {
-	res = &model.AddressBookCollectionList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := s.db.Model(&model.AddressBookCollection{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.AddressBookCollection)
-	return
-}
 func (s *AddressBookService) ListCollectionByIds(ids []uint) (res []*model.AddressBookCollection) {
 	s.db.Where("id in ?", ids).Find(&res)
 	return res
 }
 
-func (s *AddressBookService) ListCollectionByUserId(userId uint) (res *model.AddressBookCollectionList) {
-	res = s.ListCollection(1, 100, func(tx *gorm.DB) {
-		tx.Where("user_id = ?", userId)
-	})
-	return
-}
 func (s *AddressBookService) CollectionInfoById(id uint) *model.AddressBookCollection {
 	p := &model.AddressBookCollection{}
 	s.db.Where("id = ?", id).First(p)
@@ -252,21 +198,6 @@ func (s *AddressBookService) RuleInfoByToIdAndCid(t int, toid, cid uint) *model.
 }
 func (s *AddressBookService) CreateRule(t *model.AddressBookCollectionRule) error {
 	return s.db.Create(t).Error
-}
-
-func (s *AddressBookService) ListRules(page uint, size uint, f func(tx *gorm.DB)) *model.AddressBookCollectionRuleList {
-	res := &model.AddressBookCollectionRuleList{}
-	page, size = NormalizePagination(page, size)
-	res.Page = int64(page)
-	res.PageSize = int64(size)
-	tx := s.db.Model(&model.AddressBookCollectionRule{})
-	if f != nil {
-		f(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, size))
-	tx.Find(&res.AddressBookCollectionRule)
-	return res
 }
 
 func (s *AddressBookService) UpdateRule(t *model.AddressBookCollectionRule) error {

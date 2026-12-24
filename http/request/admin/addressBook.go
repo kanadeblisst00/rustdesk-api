@@ -52,30 +52,12 @@ func (a AddressBookForm) ToAddressBook() *model.AddressBook {
 
 }
 func (a AddressBookForm) ToAddressBooks() []*model.AddressBook {
-	//tags转换
-	tags, _ := json.Marshal(a.Tags)
-
+	base := a.ToAddressBook()
 	abs := make([]*model.AddressBook, 0, len(a.UserIds))
-	for _, userId := range a.UserIds {
-		abs = append(abs, &model.AddressBook{
-			RowId:            a.RowId,
-			Id:               a.Id,
-			Username:         a.Username,
-			Password:         a.Password,
-			Hostname:         a.Hostname,
-			Alias:            a.Alias,
-			Platform:         a.Platform,
-			Tags:             tags,
-			Hash:             a.Hash,
-			UserId:           userId,
-			ForceAlwaysRelay: a.ForceAlwaysRelay,
-			RdpPort:          a.RdpPort,
-			RdpUsername:      a.RdpUsername,
-			Online:           a.Online,
-			LoginName:        a.LoginName,
-			SameServer:       a.SameServer,
-			CollectionId:     a.CollectionId,
-		})
+	for _, id := range a.UserIds {
+		row := *base
+		row.UserId = id
+		abs = append(abs, &row)
 	}
 	return abs
 }

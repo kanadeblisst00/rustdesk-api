@@ -8,7 +8,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"gorm.io/gorm"
 )
 
 type AddressBook struct {
@@ -139,32 +138,34 @@ func (ct *AddressBook) BatchCreate(c *gin.Context) {
 // @Router /admin/address_book/list [get]
 // @Security token
 func (ct *AddressBook) List(c *gin.Context) {
+	ct.list(c, service.Managed(0))
+}
+
+// List 列表
+// @Tags 我的地址簿
+// @Summary 地址簿列表
+// @Description 地址簿列表
+// @Accept  json
+// @Produce  json
+// @Param page query int false "页码"
+// @Param page_size query int false "页大小"
+// @Param user_id query int false "用户id"
+// @Success 200 {object} response.Response{data=model.AddressBookList}
+// @Failure 500 {object} response.Response
+// @Router /admin/my/address_book/list [get]
+// @Security token
+func (ct *AddressBook) ListMine(c *gin.Context) {
+	ct.list(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+}
+
+func (ct *AddressBook) list(c *gin.Context, scope service.OwnerScope) {
 	query := &admin.AddressBookQuery{}
 	if err := c.ShouldBindQuery(query); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.AddressBookService.List(query.Page, query.PageSize, func(tx *gorm.DB) {
-		tx.Preload("Collection", func(txc *gorm.DB) *gorm.DB {
-			return txc.Select("id,name")
-		})
-		if query.Id != "" {
-			tx.Where("id like ?", "%"+query.Id+"%")
-		}
-		if query.UserId > 0 {
-			tx.Where("user_id = ?", query.UserId)
-		}
-		if query.Username != "" {
-			tx.Where("username like ?", "%"+query.Username+"%")
-		}
-		if query.Hostname != "" {
-			tx.Where("hostname like ?", "%"+query.Hostname+"%")
-		}
-		if query.CollectionId != nil && *query.CollectionId >= 0 {
-			tx.Where("collection_id = ?", query.CollectionId)
-		}
-	})
-	response.Success(c, res)
+	res, err := service.AllService.AddressBookService.List(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, service.AddressFilter{ID: query.Id, Username: query.Username, Hostname: query.Hostname, CollectionID: query.CollectionId})
+	respondList(c, res, err)
 }
 
 // Update 编辑
@@ -317,9 +318,11 @@ func (ct *AddressBook) BatchCreateFromPeers(c *gin.Context) {
 	}
 
 	pl := int64(len(f.PeerIds))
-	peers := service.AllService.PeerService.List(1, uint(pl), func(tx *gorm.DB) {
-		tx.Where("row_id in ?", f.PeerIds)
-	})
+	peers, queryErr := service.AllService.PeerService.List(c.Request.Context(), service.Managed(0), 1, uint(pl), service.PeerFilter{RowIDs: f.PeerIds})
+	if queryErr != nil {
+		respondMutation(c, queryErr)
+		return
+	}
 	if peers.Total == 0 || pl != peers.Total {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return

@@ -26,7 +26,11 @@ func (i *WebClient) ServerConfig(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
 
 	peers := map[string]*api.WebClientPeerPayload{}
-	abs := service.AllService.AddressBookService.ListByUserIdAndCollectionId(u.Id, 0, 1, 100)
+	abs, queryErr := service.AllService.AddressBookService.ClientPeers(c.Request.Context(), u.Id, 0, 100)
+	if queryErr != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 	for _, ab := range abs.AddressBooks {
 		pp := &api.WebClientPeerPayload{}
 		pp.FromAddressBook(ab)

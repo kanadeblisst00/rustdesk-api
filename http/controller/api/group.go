@@ -99,7 +99,11 @@ func (g *Group) Peers(c *gin.Context) {
 	for _, group := range allGroup.DeviceGroups {
 		dGroupNameById[group.Id] = group.Name
 	}
-	peerList := service.AllService.PeerService.ListByUserIds(userIds, q.Page, q.PageSize)
+	peerList, queryErr := service.AllService.PeerService.ListByUserIds(c.Request.Context(), userIds, q.Page, q.PageSize)
+	if queryErr != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 	data := make([]*apiResp.GroupPeerPayload, 0, len(peerList.Peers))
 	for _, peer := range peerList.Peers {
 		uname, ok := namesById[peer.UserId]

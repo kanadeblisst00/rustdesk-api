@@ -15,40 +15,11 @@ func (s *TagService) InfoByUserIdAndNameAndCollectionId(userid uint, name string
 	return p
 }
 
-func (s *TagService) ListByUserId(userId uint) (res *model.TagList) {
-	res = s.List(1, 1000, func(tx *gorm.DB) {
-		tx.Where("user_id = ?", userId)
-	})
-	return
-}
-func (s *TagService) ListByUserIdAndCollectionId(userId, cid uint) (res *model.TagList) {
-	res = s.List(1, 1000, func(tx *gorm.DB) {
-		tx.Where("user_id = ? and collection_id = ?", userId, cid)
-		tx.Order("name asc")
-	})
-	return
-}
-
 // InfoById 根据用户id取用户信息
 func (s *TagService) InfoById(id uint) *model.Tag {
 	u := &model.Tag{}
 	s.db.Where("id = ?", id).First(u)
 	return u
-}
-
-func (s *TagService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.TagList) {
-	res = &model.TagList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := s.db.Model(&model.Tag{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.Tags)
-	return
 }
 
 // Create 创建

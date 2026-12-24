@@ -7,7 +7,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"gorm.io/gorm"
 	"strconv"
 )
 
@@ -87,17 +86,33 @@ func (abc *AddressBookCollection) Create(c *gin.Context) {
 // @Router /admin/address_book_collection/list [get]
 // @Security token
 func (abc *AddressBookCollection) List(c *gin.Context) {
+	abc.list(c, service.Managed(0))
+}
+
+// List 列表
+// @Tags 我的地址簿名称
+// @Summary 地址簿名称列表
+// @Description 地址簿名称列表
+// @Accept  json
+// @Produce  json
+// @Param page query int false "页码"
+// @Param page_size query int false "页大小"
+// @Success 200 {object} response.Response{data=model.AddressBookCollectionList}
+// @Failure 500 {object} response.Response
+// @Router /admin/my/address_book_collection/list [get]
+// @Security token
+func (abc *AddressBookCollection) ListMine(c *gin.Context) {
+	abc.list(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+}
+
+func (abc *AddressBookCollection) list(c *gin.Context, scope service.OwnerScope) {
 	query := &admin.AddressBookCollectionQuery{}
 	if err := c.ShouldBindQuery(query); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.AddressBookService.ListCollection(query.Page, query.PageSize, func(tx *gorm.DB) {
-		if query.UserId > 0 {
-			tx.Where("user_id = ?", query.UserId)
-		}
-	})
-	response.Success(c, res)
+	res, err := service.AllService.AddressBookService.ListCollection(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize)
+	respondList(c, res, err)
 }
 
 // Update 编辑

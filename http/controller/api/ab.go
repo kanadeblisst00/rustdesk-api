@@ -124,8 +124,12 @@ func (a *Ab) PTags(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "NoAccess"))
 		return
 	}
-	tags := service.AllService.TagService.ListByUserIdAndCollectionId(uid, cid)
-	c.JSON(http.StatusOK, tags.Tags)
+	tags, queryErr := service.AllService.TagService.ClientTags(c.Request.Context(), uid, cid)
+	if queryErr != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
+	c.JSON(http.StatusOK, tags)
 }
 
 // TagAdd
@@ -392,7 +396,11 @@ func (a *Ab) SharedProfiles(c *gin.Context) {
 	var res []*api.SharedProfilesPayload
 
 	user := service.AllService.UserService.CurUser(c)
-	myAbCollectionList := service.AllService.AddressBookService.ListCollectionByUserId(user.Id)
+	myAbCollectionList, queryErr := service.AllService.AddressBookService.ListCollection(c.Request.Context(), service.OwnedBy(user.Id), 1, 100)
+	if queryErr != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 	for _, ab := range myAbCollectionList.AddressBookCollection {
 		res = append(res, &api.SharedProfilesPayload{
 			Guid:  a.ComposeGuid(user.GroupId, user.Id, ab.Id),
@@ -549,7 +557,11 @@ func (a *Ab) Peers(c *gin.Context) {
 		return
 	}
 
-	al := service.AllService.AddressBookService.ListByUserIdAndCollectionId(uid, cid, 1, 1000)
+	al, queryErr := service.AllService.AddressBookService.ClientPeers(c.Request.Context(), uid, cid, 1000)
+	if queryErr != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"total":            al.Total,
 		"data":             al.AddressBooks,
