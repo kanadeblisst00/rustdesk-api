@@ -383,7 +383,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 	t.Run("additional security boundaries", func(t *testing.T) {
 		testSecurityReview(t, db, handler, admin, user)
 	})
-	t.Run("address book protocol", func(t *testing.T) { testBookHTTP(t, db, handler) })
+	t.Run("address book protocol", func(t *testing.T) { testBookHTTP(t, db, handler); testAdminBookScopes(t, db, handler) })
 	t.Run("reporting retries and device identity", func(t *testing.T) {
 		testReportingRoutes(t, db, handler)
 	})

@@ -11,12 +11,6 @@ type AddressBookService struct {
 	db *gorm.DB
 }
 
-func (s *AddressBookService) Info(id string) *model.AddressBook {
-	p := &model.AddressBook{}
-	s.db.Where("id = ?", id).First(p)
-	return p
-}
-
 func (s *AddressBookService) InfoByUserIdAndId(userid uint, id string) *model.AddressBook {
 	p := &model.AddressBook{}
 	s.db.Where("user_id = ? and id = ?", userid, id).First(p)
@@ -28,11 +22,6 @@ func (s *AddressBookService) InfoByUserIdAndIdAndCid(userid uint, id string, cid
 	s.db.Where("user_id = ? and id = ? and collection_id = ?", userid, id, cid).First(p)
 	return p
 }
-func (s *AddressBookService) InfoByRowId(id uint) *model.AddressBook {
-	p := &model.AddressBook{}
-	s.db.Where("row_id = ?", id).First(p)
-	return p
-}
 func (s *AddressBookService) FromPeer(peer *model.Peer) (a *model.AddressBook) {
 	a = &model.AddressBook{}
 	a.Id = peer.Id
@@ -41,25 +30,6 @@ func (s *AddressBookService) FromPeer(peer *model.Peer) (a *model.AddressBook) {
 	a.UserId = peer.UserId
 	a.Platform = s.PlatformFromOs(peer.Os)
 	return a
-}
-
-// Create 创建
-func (s *AddressBookService) Create(u *model.AddressBook) error {
-	res := s.db.Create(u).Error
-	return res
-}
-func (s *AddressBookService) Delete(u *model.AddressBook) error {
-	return s.db.Delete(u).Error
-}
-
-// Update 更新
-func (s *AddressBookService) Update(u *model.AddressBook) error {
-	return s.db.Model(u).Updates(u).Error
-}
-
-// UpdateAll 更新
-func (s *AddressBookService) UpdateAll(u *model.AddressBook) error {
-	return s.db.Model(u).Select("*").Omit("created_at").Updates(u).Error
 }
 
 // ShareByWebClient 分享
@@ -101,10 +71,4 @@ func (s *AddressBookService) RuleInfoById(u uint) *model.AddressBookCollectionRu
 	p := &model.AddressBookCollectionRule{}
 	s.db.Where("id = ?", u).First(p)
 	return p
-}
-
-// CheckCollectionOwner 检查Collection的所有者
-func (s *AddressBookService) CheckCollectionOwner(uid uint, cid uint) bool {
-	p := s.CollectionInfoById(cid)
-	return p.UserId == uid
 }

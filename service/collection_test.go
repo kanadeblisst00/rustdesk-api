@@ -83,3 +83,54 @@ func TestBookCollectionOwnership(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestBookAdminAndPersonalWrites(t *testing.T) {
+	s, col, users := bookDB(t)
+	tags := &TagService{db: s.db}
+	ctx := context.Background()
+	mine, other := OwnedBy(users[0].Id), OwnedBy(users[1].Id)
+	row := syncBook("device", users[1].Id, col.Id)
+	tag := &model.Tag{Name: "label", UserId: users[1].Id, CollectionId: col.Id}
+	if err := s.Create(ctx, mine, row); err != nil {
+		t.Fatal(err)
+	}
+	if err := tags.Create(ctx, mine, tag); err != nil {
+		t.Fatal(err)
+	}
+	if tag.UserId != users[0].Id || row.UserId != users[0].Id {
+		t.Fatal("spoofed owner accepted")
+	}
+	if err := s.Create(ctx, mine, row); !errors.Is(err, ErrBookExists) {
+		t.Fatal(err)
+	}
+	if err := s.Create(ctx, other, syncBook("foreign", 0, col.Id)); !errors.Is(err, ErrBookParams) {
+		t.Fatal(err)
+	}
+	if err := tags.Create(ctx, other, &model.Tag{Name: "foreign", CollectionId: col.Id}); !errors.Is(err, ErrBookParams) {
+		t.Fatal(err)
+	}
+	row.CollectionId, tag.CollectionId = 0, 0
+	row.UserId, tag.UserId = users[1].Id, users[1].Id
+	for _, err := range []error{s.Update(ctx, other, row), tags.Update(ctx, other, tag), s.Delete(ctx, other, row.RowId), tags.Delete(ctx, other, tag.Id)} {
+		if !errors.Is(err, ErrBookAccess) {
+			t.Fatalf("foreign change: %v", err)
+		}
+	}
+	row.UserId, tag.UserId = users[0].Id, users[0].Id
+	row.Username = ""
+	if err := s.Update(ctx, mine, row); err != nil {
+		t.Fatal(err)
+	}
+	if err := tags.Update(ctx, mine, tag); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.InfoByUserIdAndIdAndCid(users[0].Id, row.Id, 0); got.RowId == 0 || got.Username != "" {
+		t.Fatal("clear or move lost")
+	}
+	if err := s.Delete(ctx, Managed(0), row.RowId); err != nil {
+		t.Fatal(err)
+	}
+	if err := tags.Delete(ctx, Managed(0), tag.Id); err != nil {
+		t.Fatal(err)
+	}
+}

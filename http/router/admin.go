@@ -5,7 +5,6 @@ import (
 	_ "github.com/lejianwen/rustdesk-api/v2/docs/admin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller/admin"
-	"github.com/lejianwen/rustdesk-api/v2/http/controller/admin/my"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
@@ -246,21 +245,21 @@ func MyBind(rg *gin.RouterGroup) {
 	}
 
 	{
-		cont := &my.AddressBook{}
-		rg.GET("/my/address_book/list", (&admin.AddressBook{}).ListMine)
-		rg.POST("/my/address_book/create", cont.Create)
-		rg.POST("/my/address_book/update", cont.Update)
-		rg.POST("/my/address_book/delete", cont.Delete)
-		rg.POST("/my/address_book/batchCreateFromPeers", (&admin.AddressBook{}).ImportMine)
-		rg.POST("/my/address_book/batchUpdateTags", (&admin.AddressBook{}).BatchUpdateTags)
+		cont := &admin.AddressBook{}
+		rg.GET("/my/address_book/list", cont.ListMine)
+		rg.POST("/my/address_book/create", cont.CreateMine)
+		rg.POST("/my/address_book/update", cont.UpdateMine)
+		rg.POST("/my/address_book/delete", cont.DeleteMine)
+		rg.POST("/my/address_book/batchCreateFromPeers", cont.ImportMine)
+		rg.POST("/my/address_book/batchUpdateTags", cont.BatchUpdateTags)
 	}
 
 	{
-		cont := &my.Tag{}
-		rg.GET("/my/tag/list", (&admin.Tag{}).ListMine)
-		rg.POST("/my/tag/create", cont.Create)
-		rg.POST("/my/tag/update", cont.Update)
-		rg.POST("/my/tag/delete", cont.Delete)
+		cont := &admin.Tag{}
+		rg.GET("/my/tag/list", cont.ListMine)
+		rg.POST("/my/tag/create", cont.CreateMine)
+		rg.POST("/my/tag/update", cont.UpdateMine)
+		rg.POST("/my/tag/delete", cont.DeleteMine)
 	}
 
 	{
