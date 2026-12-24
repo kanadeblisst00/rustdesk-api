@@ -101,10 +101,12 @@ func (ct *Login) Login(c *gin.Context) {
 	}
 	responseLoginSuccess(c, u, ut.Token)
 }
-// @Tags captcha
+
+// Captcha 登录验证码
+// @Tags 登录
 // @Summary 登录验证码
 // @Produce json
-// @Success 200 {object} response.Response
+// @Success 200 {object} response.Response "需要验证码时 data.captcha 包含 id 和 b64，未要求验证码或被限制时 code 为 101"
 // @Router /admin/captcha [get]
 func (ct *Login) Captcha(c *gin.Context) {
 	loginLimiter := global.LoginLimiter
@@ -161,8 +163,7 @@ func (ct *Login) Logout(c *gin.Context) {
 // @Description 登录选项
 // @Accept  json
 // @Produce  json
-// @Success 200 {object} []string
-// @Failure 500 {object} response.ErrorResponse
+// @Success 200 {object} response.Response "data 包含 ops、register、need_captcha、disable_pwd 和 auto_oidc，登录受限时 code 为 101"
 // @Router /admin/login-options [get]
 func (ct *Login) LoginOptions(c *gin.Context) {
 	loginLimiter := global.LoginLimiter
