@@ -1,6 +1,10 @@
 package api
 
-import "github.com/lejianwen/rustdesk-api/v2/model"
+import (
+	"encoding/json"
+	"errors"
+	"github.com/lejianwen/rustdesk-api/v2/model"
+)
 
 type AddressBookFormData struct {
 	Tags      []string             `json:"tags"`
@@ -76,4 +80,25 @@ type PeerInfoInHeartbeat struct {
 	Id   string `json:"id"`
 	Uuid string `json:"uuid"`
 	Ver  int    `json:"ver"`
+}
+
+// PeerPatchForm distinguishes omitted fields from explicit clears. Scalar
+// columns are NOT NULL. Tags can contain the JSON value null.
+type PeerPatchForm struct {
+	ID       string          `json:"id"`
+	Alias    PatchString     `json:"alias"`
+	Hash     PatchString     `json:"hash"`
+	Password PatchString     `json:"password"`
+	Tags     json.RawMessage `json:"tags"`
+}
+type PatchString struct{ Value *string }
+
+func (field *PatchString) UnmarshalJSON(data []byte) error {
+	if err := json.Unmarshal(data, &field.Value); err != nil {
+		return err
+	}
+	if field.Value == nil {
+		return errors.New("expected a string")
+	}
+	return nil
 }

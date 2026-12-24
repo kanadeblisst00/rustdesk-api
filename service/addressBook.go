@@ -58,11 +58,6 @@ func (s *AddressBookService) Update(u *model.AddressBook) error {
 	return s.db.Model(u).Updates(u).Error
 }
 
-// UpdateByMap 更新
-func (s *AddressBookService) UpdateByMap(u *model.AddressBook, data map[string]interface{}) error {
-	return s.db.Model(u).Updates(data).Error
-}
-
 // UpdateAll 更新
 func (s *AddressBookService) UpdateAll(u *model.AddressBook) error {
 	return s.db.Model(u).Select("*").Omit("created_at").Updates(u).Error
@@ -97,70 +92,10 @@ func (s *AddressBookService) PlatformFromOs(os string) string {
 	}
 	return ""
 }
-func (s *AddressBookService) ListCollectionByIds(ids []uint) (res []*model.AddressBookCollection) {
-	s.db.Where("id in ?", ids).Find(&res)
-	return res
-}
-
 func (s *AddressBookService) CollectionInfoById(id uint) *model.AddressBookCollection {
 	p := &model.AddressBookCollection{}
 	s.db.Where("id = ?", id).First(p)
 	return p
-}
-
-func (s *AddressBookService) CollectionReadRules(user *model.User) (res []*model.AddressBookCollectionRule) {
-	// personalRules
-	var personalRules []*model.AddressBookCollectionRule
-	tx2 := s.db.Model(&model.AddressBookCollectionRule{})
-	tx2.Where("type = ? and to_id = ? and rule > 0", model.ShareAddressBookRuleTypePersonal, user.Id).Find(&personalRules)
-	res = append(res, personalRules...)
-
-	//group
-	var groupRules []*model.AddressBookCollectionRule
-	tx3 := s.db.Model(&model.AddressBookCollectionRule{})
-	tx3.Where("type = ? and to_id = ? and rule > 0", model.ShareAddressBookRuleTypeGroup, user.GroupId).Find(&groupRules)
-	res = append(res, groupRules...)
-	return
-}
-
-func (s *AddressBookService) UserMaxRule(user *model.User, uid, cid uint) int {
-	// ismy?
-	if user.Id == uid {
-		return model.ShareAddressBookRuleRuleFullControl
-	}
-	max := 0
-	personalRules := &model.AddressBookCollectionRule{}
-	tx := s.db.Model(personalRules)
-	tx.Where("type = ? and collection_id = ? and to_id = ?", model.ShareAddressBookRuleTypePersonal, cid, user.Id).First(&personalRules)
-	if personalRules.Id != 0 {
-		max = personalRules.Rule
-		if max == model.ShareAddressBookRuleRuleFullControl {
-			return max
-		}
-	}
-
-	groupRules := &model.AddressBookCollectionRule{}
-	tx2 := s.db.Model(groupRules)
-	tx2.Where("type = ? and collection_id = ? and to_id = ?", model.ShareAddressBookRuleTypeGroup, cid, user.GroupId).First(&groupRules)
-	if groupRules.Id != 0 {
-		if groupRules.Rule > max {
-			max = groupRules.Rule
-		}
-		if max == model.ShareAddressBookRuleRuleFullControl {
-			return max
-		}
-	}
-	return max
-}
-
-func (s *AddressBookService) CheckUserReadPrivilege(user *model.User, uid, cid uint) bool {
-	return s.UserMaxRule(user, uid, cid) >= model.ShareAddressBookRuleRuleRead
-}
-func (s *AddressBookService) CheckUserWritePrivilege(user *model.User, uid, cid uint) bool {
-	return s.UserMaxRule(user, uid, cid) >= model.ShareAddressBookRuleRuleReadWrite
-}
-func (s *AddressBookService) CheckUserFullControlPrivilege(user *model.User, uid, cid uint) bool {
-	return s.UserMaxRule(user, uid, cid) >= model.ShareAddressBookRuleRuleFullControl
 }
 
 func (s *AddressBookService) RuleInfoById(u uint) *model.AddressBookCollectionRule {

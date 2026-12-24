@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/json"
-	"errors"
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
@@ -10,7 +9,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"net/http"
 	"strconv"
 	"strings"
@@ -111,25 +109,12 @@ func (a *Ab) UpAb(c *gin.Context) {
 // @Router /ab/tags/{guid} [post]
 // @Security BearerAuth
 func (a *Ab) PTags(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
+	data, err := service.AllService.AddressBookService.BookTags(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")))
 	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
+		bookResult(c, err)
 		return
 	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserReadPrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-	tags, queryErr := service.AllService.TagService.ClientTags(c.Request.Context(), uid, cid)
-	if queryErr != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
-		return
-	}
-	c.JSON(http.StatusOK, tags)
+	c.JSON(http.StatusOK, data)
 }
 
 // TagAdd
@@ -152,33 +137,8 @@ func (a *Ab) TagAdd(c *gin.Context) {
 		return
 	}
 
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserWritePrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	tag := service.AllService.TagService.InfoByUserIdAndNameAndCollectionId(uid, t.Name, cid)
-	if tag != nil && tag.Id != 0 {
-		response.Error(c, response.TranslateMsg(c, "ItemExists"))
-		return
-	}
-	t.UserId = uid
-	t.CollectionId = cid
-	err = service.AllService.TagService.Create(t)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-		return
-	}
-	c.String(http.StatusOK, "")
+	err = service.AllService.AddressBookService.AddBookTag(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), t)
+	bookResult(c, err)
 }
 
 // TagRename
@@ -200,37 +160,8 @@ func (a *Ab) TagRename(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserWritePrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	tag := service.AllService.TagService.InfoByUserIdAndNameAndCollectionId(uid, t.Old, cid)
-	if tag == nil || tag.Id == 0 {
-		response.Error(c, response.TranslateMsg(c, "ItemNotFound"))
-		return
-	}
-	ntag := service.AllService.TagService.InfoByUserIdAndNameAndCollectionId(uid, t.New, cid)
-	if ntag != nil && ntag.Id != 0 {
-		response.Error(c, response.TranslateMsg(c, "ItemExists"))
-		return
-	}
-	tag.Name = t.New
-	err = service.AllService.TagService.Update(tag)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-		return
-	}
-	c.String(http.StatusOK, "")
+	err = service.AllService.AddressBookService.RenameBookTag(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), t.Old, t.New)
+	bookResult(c, err)
 }
 
 // TagUpdate
@@ -251,32 +182,8 @@ func (a *Ab) TagUpdate(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserWritePrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	tag := service.AllService.TagService.InfoByUserIdAndNameAndCollectionId(uid, t.Name, cid)
-	if tag == nil || tag.Id == 0 {
-		response.Error(c, response.TranslateMsg(c, "ItemNotFound"))
-		return
-	}
-	tag.Color = t.Color
-	err = service.AllService.TagService.Update(tag)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-		return
-	}
-	c.String(http.StatusOK, "")
+	err = service.AllService.AddressBookService.UpdateBookTag(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), t.Name, t.Color)
+	bookResult(c, err)
 }
 
 // TagDel
@@ -299,33 +206,8 @@ func (a *Ab) TagDel(c *gin.Context) {
 		return
 	}
 	//fmt.Println(t)
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserFullControlPrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	for _, name := range *t {
-		tag := service.AllService.TagService.InfoByUserIdAndNameAndCollectionId(uid, name, cid)
-		if tag == nil || tag.Id == 0 {
-			response.Error(c, response.TranslateMsg(c, "ItemNotFound"))
-			return
-		}
-		err = service.AllService.TagService.Delete(tag)
-		if err != nil {
-			response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-			return
-		}
-	}
-	c.String(http.StatusOK, "")
+	err = service.AllService.AddressBookService.DeleteBookTags(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), *t)
+	bookResult(c, err)
 }
 
 // Personal
@@ -341,13 +223,6 @@ func (a *Ab) TagDel(c *gin.Context) {
 // @Security BearerAuth
 func (a *Ab) Personal(c *gin.Context) {
 	user := service.AllService.UserService.CurUser(c)
-	/**
-	guid = json['guid'] ?? '',
-	       name = json['name'] ?? '',
-	       owner = json['owner'] ?? '',
-	       note = json['note'] ?? '',
-	       rule = json['rule'] ?? 0;
-	*/
 	if global.Config.Rustdesk.Personal == 1 {
 		guid := a.ComposeGuid(user.GroupId, user.Id, 0)
 		//如果返回了guid，后面的请求会有变化
@@ -392,141 +267,21 @@ func (a *Ab) Settings(c *gin.Context) {
 // @Router /ab/shared/profiles [post]
 // @Security BearerAuth
 func (a *Ab) SharedProfiles(c *gin.Context) {
-
-	var res []*api.SharedProfilesPayload
-
-	user := service.AllService.UserService.CurUser(c)
-	myAbCollectionList, queryErr := service.AllService.AddressBookService.ListCollection(c.Request.Context(), service.OwnedBy(user.Id), 1, 100)
-	if queryErr != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+	items, err := service.AllService.AddressBookService.Profiles(c.Request.Context(), service.AllService.UserService.CurUser(c))
+	if err != nil {
+		response.Error(c, response.TranslateMsg(c, service.BookErrorKey(err)))
 		return
 	}
-	for _, ab := range myAbCollectionList.AddressBookCollection {
-		res = append(res, &api.SharedProfilesPayload{
-			Guid:  a.ComposeGuid(user.GroupId, user.Id, ab.Id),
-			Name:  ab.Name,
-			Owner: user.Username,
-			Rule:  model.ShareAddressBookRuleRuleFullControl,
-		})
+	var res []*api.SharedProfilesPayload
+	for _, item := range items {
+		res = append(res, &api.SharedProfilesPayload{Guid: a.ComposeGuid(item.GroupID, item.OwnerID, item.CollectionID), Name: item.Name, Owner: item.Owner, Rule: item.Rule})
 	}
-
-	allAbIds := make(map[uint]int) //用map去重，并保留最大Rule
-	allUserIds := make(map[uint]*model.User)
-	rules := service.AllService.AddressBookService.CollectionReadRules(user)
-	for _, rule := range rules {
-		//先判断是否存在
-		r, ok := allAbIds[rule.CollectionId]
-		if ok {
-			//再判断权限大小
-			if r < rule.Rule {
-				allAbIds[rule.CollectionId] = rule.Rule
-			}
-		} else {
-			allAbIds[rule.CollectionId] = rule.Rule
-			allUserIds[rule.UserId] = nil
-		}
-
-	}
-	abids := utils.Keys(allAbIds)
-	collections := service.AllService.AddressBookService.ListCollectionByIds(abids)
-
-	ids := utils.Keys(allUserIds)
-	allUsers := service.AllService.UserService.ListByIds(ids)
-	for _, u := range allUsers {
-		allUserIds[u.Id] = u
-	}
-
-	for _, collection := range collections {
-		_u, ok := allUserIds[collection.UserId]
-		if !ok {
-			continue
-		}
-		res = append(res, &api.SharedProfilesPayload{
-			Guid:  a.ComposeGuid(_u.GroupId, _u.Id, collection.Id),
-			Name:  collection.Name,
-			Owner: _u.Username,
-			Rule:  allAbIds[collection.Id],
-		})
-	}
-
-	c.JSON(http.StatusOK, gin.H{
-		"total": 0, //len(res),
-		"data":  res,
-	})
-}
-
-// ParseGuid
-func (a *Ab) ParseGuid(guid string) (gid, uid, cid uint) {
-	//用-切割 guid
-	guids := strings.Split(guid, "-")
-	if len(guids) < 2 {
-		return 0, 0, 0
-	}
-	if len(guids) != 3 {
-		cid = 0
-	} else {
-		s, err := strconv.Atoi(guids[2])
-		if err != nil {
-			return 0, 0, 0
-		}
-		cid = uint(s)
-	}
-	g, err := strconv.Atoi(guids[0])
-	if err != nil {
-		return 0, 0, 0
-	}
-	gid = uint(g)
-	u, err := strconv.Atoi(guids[1])
-	if err != nil {
-		return 0, 0, 0
-	}
-	uid = uint(u)
-	return
+	c.JSON(http.StatusOK, gin.H{"total": 0, "data": res})
 }
 
 // ComposeGuid
 func (a *Ab) ComposeGuid(gid, uid, cid uint) string {
-	return strconv.Itoa(int(gid)) + "-" + strconv.Itoa(int(uid)) + "-" + strconv.Itoa(int(cid))
-}
-
-// CheckGuid
-func (a *Ab) CheckGuid(cu *model.User, guid string) (gid, uid, cid uint, err error) {
-	gid, uid, cid = a.ParseGuid(guid)
-	err = nil
-	if gid == 0 || uid == 0 {
-		err = errors.New("ParamsError")
-		return
-	}
-	u := &model.User{}
-	if cu.Id == uid {
-		u = cu
-	} else {
-		u = service.AllService.UserService.InfoById(uid)
-	}
-	if u == nil || u.Id == 0 {
-		err = errors.New("ParamsError")
-		return
-	}
-	if u.GroupId != gid {
-		err = errors.New("ParamsError")
-		return
-	}
-	if cid == 0 && cu.Id != uid {
-		err = errors.New("ParamsError")
-		return
-	}
-	if cid > 0 {
-		c := service.AllService.AddressBookService.CollectionInfoById(cid)
-		if c == nil || c.Id == 0 {
-			err = errors.New("ParamsError")
-			return
-		}
-		if c.UserId != uid {
-			err = errors.New("ParamsError")
-			return
-		}
-	}
-	return
+	return strconv.FormatUint(uint64(gid), 10) + "-" + strconv.FormatUint(uint64(uid), 10) + "-" + strconv.FormatUint(uint64(cid), 10)
 }
 
 // Peers
@@ -543,30 +298,12 @@ func (a *Ab) CheckGuid(cu *model.User, guid string) (gid, uid, cid uint, err err
 // @Router /ab/peers [post]
 // @Security BearerAuth
 func (a *Ab) Peers(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Query("ab")
-	_, uid, cid, err := a.CheckGuid(u, guid)
+	data, err := service.AllService.AddressBookService.BookPeers(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Query("ab")))
 	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
+		bookResult(c, err)
 		return
 	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserReadPrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	al, queryErr := service.AllService.AddressBookService.ClientPeers(c.Request.Context(), uid, cid, 1000)
-	if queryErr != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"total":            al.Total,
-		"data":             al.AddressBooks,
-		"licensed_devices": 99999,
-	})
+	c.JSON(http.StatusOK, gin.H{"total": data.Total, "data": data.AddressBooks, "licensed_devices": 99999})
 }
 
 // PeerAdd
@@ -582,7 +319,7 @@ func (a *Ab) Peers(c *gin.Context) {
 // @Security BearerAuth
 func (a *Ab) PeerAdd(c *gin.Context) {
 	// forceAlwaysRelay永远是字符串"false"
-	//f := &gin.H{}
+
 	f := &requstform.PersonalAddressBookForm{}
 	err := c.ShouldBindJSON(f)
 	if err != nil {
@@ -590,39 +327,8 @@ func (a *Ab) PeerAdd(c *gin.Context) {
 		return
 	}
 
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserWritePrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	//fmt.Println(f)
-	f.UserId = uid
-	ab := f.ToAddressBook()
-	ab.CollectionId = cid
-	if ab.Platform == "" || ab.Username == "" || ab.Hostname == "" {
-		peer := service.AllService.PeerService.FindById(ab.Id)
-		if peer.RowId != 0 {
-			ab.Platform = service.AllService.AddressBookService.PlatformFromOs(peer.Os)
-			ab.Username = peer.Username
-			ab.Hostname = peer.Hostname
-		}
-	}
-
-	err = service.AllService.AddressBookService.Create(ab)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-		return
-	}
-	c.String(http.StatusOK, "")
+	err = service.AllService.AddressBookService.AddBookPeer(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), f.ToAddressBook())
+	bookResult(c, err)
 }
 
 // PeerDel
@@ -643,34 +349,8 @@ func (a *Ab) PeerDel(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
-
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserFullControlPrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
-	}
-
-	for _, id := range *f {
-		ab := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(uid, id, cid)
-		if ab == nil || ab.RowId == 0 {
-			response.Error(c, response.TranslateMsg(c, "ItemNotFound"))
-			return
-		}
-		err = service.AllService.AddressBookService.Delete(ab)
-		if err != nil {
-			response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
-			return
-		}
-	}
-
-	c.String(http.StatusOK, "")
+	err = service.AllService.AddressBookService.DeleteBookPeers(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), *f)
+	bookResult(c, err)
 }
 
 // PeerUpdate
@@ -685,55 +365,38 @@ func (a *Ab) PeerDel(c *gin.Context) {
 // @Router /ab/peer/update/{guid} [put]
 // @Security BearerAuth
 func (a *Ab) PeerUpdate(c *gin.Context) {
-	f := gin.H{}
-	//f := &requstform.PersonalAddressBookForm{}
+	f := requstform.PeerPatchForm{}
+
 	err := c.ShouldBindJSON(&f)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
-	guid := c.Param("guid")
-	_, uid, cid, err := a.CheckGuid(u, guid)
-	if err != nil {
-		response.Error(c, response.TranslateMsg(c, err.Error()))
-		return
-	}
+	err = service.AllService.AddressBookService.UpdateBookPeer(c.Request.Context(), service.AllService.UserService.CurUser(c), parseBookRef(c.Param("guid")), service.PeerPatch{ID: f.ID, Alias: f.Alias.Value, Hash: f.Hash.Value, Password: f.Password.Value, Tags: f.Tags})
+	bookResult(c, err)
+}
 
-	//check privileges
-	if !service.AllService.AddressBookService.CheckUserWritePrivilege(u, uid, cid) {
-		response.Error(c, response.TranslateMsg(c, "NoAccess"))
-		return
+// The two-component form denotes the default book. Never map extra
+// components or invalid numbers to the default collection.
+func parseBookRef(guid string) service.BookRef {
+	parts := strings.Split(guid, "-")
+	if len(parts) != 2 && len(parts) != 3 {
+		return service.BookRef{}
 	}
-	//fmt.Println(f)
-	//判断f["Id"]是否存在
-	fid, ok := f["id"]
-	if !ok {
-		response.Error(c, response.TranslateMsg(c, "ParamsError"))
-		return
-	}
-	fidstr := fid.(string)
-
-	ab := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(uid, fidstr, cid)
-	if ab == nil || ab.RowId == 0 {
-		response.Error(c, response.TranslateMsg(c, "ItemNotFound"))
-		return
-	}
-	//允许的字段
-	allowUp := []string{"password", "hash", "tags", "alias"}
-	//f中的字段如果不在allowUp中，就删除
-	for k := range f {
-		if !utils.InArray(k, allowUp) {
-			delete(f, k)
+	var fields [3]uint
+	for i, part := range parts {
+		n, err := strconv.ParseUint(part, 10, strconv.IntSize)
+		if err != nil {
+			return service.BookRef{}
 		}
+		fields[i] = uint(n)
 	}
-	//fmt.Println(f)
-	if tags, _ok := f["tags"]; _ok {
-		f["tags"], _ = json.Marshal(tags)
-	}
-	err = service.AllService.AddressBookService.UpdateByMap(ab, f)
+	return service.BookRef{GroupID: fields[0], OwnerID: fields[1], CollectionID: fields[2]}
+}
+
+func bookResult(c *gin.Context, err error) {
 	if err != nil {
-		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
+		response.Error(c, response.TranslateMsg(c, service.BookErrorKey(err)))
 		return
 	}
 	c.String(http.StatusOK, "")

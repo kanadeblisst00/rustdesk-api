@@ -9,12 +9,6 @@ type TagService struct {
 	db *gorm.DB
 }
 
-func (s *TagService) InfoByUserIdAndNameAndCollectionId(userid uint, name string, cid uint) *model.Tag {
-	p := &model.Tag{}
-	s.db.Where("user_id = ? and name = ? and collection_id = ?", userid, name, cid).First(p)
-	return p
-}
-
 // InfoById 根据用户id取用户信息
 func (s *TagService) InfoById(id uint) *model.Tag {
 	u := &model.Tag{}
