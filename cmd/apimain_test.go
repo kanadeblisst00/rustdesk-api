@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/lejianwen/rustdesk-api/v2/config"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
@@ -37,14 +36,11 @@ func TestOpenDatabaseRejectsInvalidConfiguration(t *testing.T) {
 }
 
 func TestDatabaseMigrationAuditReceipts(t *testing.T) {
-	prevDB, prevConfig, prevLogger, prevLocalizer, prevJWT := global.DB, global.Config, global.Logger, global.Localizer, global.Jwt
-	t.Cleanup(func() {
-		global.DB, global.Config, global.Logger, global.Localizer, global.Jwt = prevDB, prevConfig, prevLogger, prevLocalizer, prevJWT
-	})
-	global.Config.Gorm.Type = config.TypeSqlite
-	global.Logger = logrus.New()
-	global.Logger.SetOutput(io.Discard)
-	global.Localizer = func(string) *i18n.Localizer { return i18n.NewLocalizer(i18n.NewBundle(language.English), "en") }
+	a := &application{}
+	a.Config.Gorm.Type = config.TypeSqlite
+	a.Logger = logrus.New()
+	a.Logger.SetOutput(io.Discard)
+	a.Localizer = func(string) *i18n.Localizer { return i18n.NewLocalizer(i18n.NewBundle(language.English), "en") }
 
 	for _, from := range []uint{0, 265, 266, 267, 268} {
 		t.Run(fmt.Sprint(from), func(t *testing.T) {
@@ -52,7 +48,7 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			global.DB = db
+			a.DB = db
 			sqlDB, err := db.DB()
 			if err != nil {
 				t.Fatal(err)
@@ -78,8 +74,8 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 
 			var oldTokens []string
 			if from == 267 {
-				global.Jwt = jwt.NewJwt("migration-test-key", time.Hour)
-				oldTokens = []string{strings.Repeat("b", 32), global.Jwt.GenerateToken(42), global.Jwt.GenerateToken(99)}
+				a.Jwt = jwt.NewJwt("migration-test-key", time.Hour)
+				oldTokens = []string{strings.Repeat("b", 32), a.Jwt.GenerateToken(42), a.Jwt.GenerateToken(99)}
 				if err := db.Exec("CREATE TABLE user_tokens (id integer PRIMARY KEY, user_id integer NOT NULL DEFAULT 0, token text NOT NULL DEFAULT '', expired_at integer NOT NULL DEFAULT 0)").Error; err != nil {
 					t.Fatal(err)
 				}
@@ -97,7 +93,7 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			if err := db.Exec("CREATE TRIGGER fail_version BEFORE INSERT ON versions BEGIN SELECT RAISE(ABORT, 'simulated migration failure'); END").Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := DatabaseAutoUpdate(); err == nil {
+			if err := a.DatabaseAutoUpdate(); err == nil {
 				t.Fatal("migration reported success after version insert failed")
 			}
 			var newest model.Version
@@ -124,7 +120,7 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 			if err := db.Exec("DROP TRIGGER fail_version").Error; err != nil {
 				t.Fatal(err)
 			}
-			if err := DatabaseAutoUpdate(); err != nil {
+			if err := a.DatabaseAutoUpdate(); err != nil {
 				t.Fatal(err)
 			}
 			newest = model.Version{}
@@ -155,7 +151,7 @@ func TestDatabaseMigrationAuditReceipts(t *testing.T) {
 					sessions[2].JWTExpiresAt != -1 || sessions[2].JWTProof != "" {
 					t.Fatal("legacy or JWT session metadata was migrated incorrectly")
 				}
-				if err := DatabaseAutoUpdate(); err != nil {
+				if err := a.DatabaseAutoUpdate(); err != nil {
 					t.Fatalf("could not restart after migrating sessions: %v", err)
 				}
 			}

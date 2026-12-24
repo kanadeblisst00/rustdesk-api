@@ -2,17 +2,19 @@ package admin
 
 import (
 	"context"
-	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type AddressBook struct {
+	AddressBookService *service.AddressBookService
+	Validator          *app.Validator
 }
 
 // Create 创建地址簿
@@ -27,7 +29,7 @@ type AddressBook struct {
 // @Router /admin/address_book/create [post]
 // @Security token
 func (ct *AddressBook) Create(c *gin.Context) {
-	mutateAddressBook(c, service.Managed(0), service.AllService.AddressBookService.Create)
+	ct.mutateAddressBook(c, service.Managed(0), ct.AddressBookService.Create)
 }
 
 // Create 创建地址簿
@@ -42,7 +44,7 @@ func (ct *AddressBook) Create(c *gin.Context) {
 // @Router /admin/my/address_book/create [post]
 // @Security token
 func (ct *AddressBook) CreateMine(c *gin.Context) {
-	mutateAddressBook(c, personalScope(c), service.AllService.AddressBookService.Create)
+	ct.mutateAddressBook(c, personalScope(c), ct.AddressBookService.Create)
 }
 
 // BatchCreate 批量创建地址簿
@@ -62,7 +64,7 @@ func (ct *AddressBook) BatchCreate(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
@@ -80,7 +82,7 @@ func (ct *AddressBook) BatchCreate(c *gin.Context) {
 		f.CollectionId = 0
 	}
 
-	respondBook(c, service.AllService.AddressBookService.BatchCreate(c.Request.Context(), f.ToAddressBooks()))
+	respondBook(c, ct.AddressBookService.BatchCreate(c.Request.Context(), f.ToAddressBooks()))
 }
 
 // List 列表
@@ -124,7 +126,7 @@ func (ct *AddressBook) list(c *gin.Context, scope service.OwnerScope) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.AddressBookService.List(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, service.AddressFilter{ID: query.Id, Username: query.Username, Hostname: query.Hostname, CollectionID: query.CollectionId})
+	res, err := ct.AddressBookService.List(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, service.AddressFilter{ID: query.Id, Username: query.Username, Hostname: query.Hostname, CollectionID: query.CollectionId})
 	respondList(c, res, err)
 }
 
@@ -140,7 +142,7 @@ func (ct *AddressBook) list(c *gin.Context, scope service.OwnerScope) {
 // @Router /admin/address_book/update [post]
 // @Security token
 func (ct *AddressBook) Update(c *gin.Context) {
-	mutateAddressBook(c, service.Managed(0), service.AllService.AddressBookService.Update)
+	ct.mutateAddressBook(c, service.Managed(0), ct.AddressBookService.Update)
 }
 
 // Update 编辑
@@ -155,7 +157,7 @@ func (ct *AddressBook) Update(c *gin.Context) {
 // @Router /admin/my/address_book/update [post]
 // @Security token
 func (ct *AddressBook) UpdateMine(c *gin.Context) {
-	mutateAddressBook(c, personalScope(c), service.AllService.AddressBookService.Update)
+	ct.mutateAddressBook(c, personalScope(c), ct.AddressBookService.Update)
 }
 
 // Delete 删除
@@ -205,21 +207,21 @@ func (ct *AddressBook) ShareByWebClient(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 
 	u := controller.CurrentUser(c)
-	ab := service.AllService.AddressBookService.InfoByUserIdAndId(u.Id, f.Id)
+	ab := ct.AddressBookService.InfoByUserIdAndId(u.Id, f.Id)
 	if ab.RowId == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
 	}
 	m := f.ToShareRecord()
 	m.UserId = u.Id
-	err := service.AllService.AddressBookService.ShareByWebClient(m)
+	err := ct.AddressBookService.ShareByWebClient(m)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -258,7 +260,7 @@ func (ct *AddressBook) importPeers(c *gin.Context, scope service.OwnerScope) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	respondBook(c, service.AllService.AddressBookService.ImportPeers(c.Request.Context(), scope, f.UserId, f.CollectionId, f.PeerIds, f.Tags))
+	respondBook(c, ct.AddressBookService.ImportPeers(c.Request.Context(), scope, f.UserId, f.CollectionId, f.PeerIds, f.Tags))
 }
 
 // @Tags my
@@ -276,16 +278,16 @@ func (ct *AddressBook) BatchUpdateTags(c *gin.Context) {
 		return
 	}
 	owner := controller.CurrentUser(c).Id
-	respondBook(c, service.AllService.AddressBookService.BatchUpdateTags(c.Request.Context(), owner, f.RowIds, f.Tags))
+	respondBook(c, ct.AddressBookService.BatchUpdateTags(c.Request.Context(), owner, f.RowIds, f.Tags))
 }
 
-func mutateAddressBook(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.AddressBook) error) {
+func (ct *AddressBook) mutateAddressBook(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.AddressBook) error) {
 	f := &admin.AddressBookForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
@@ -300,10 +302,10 @@ func (ct *AddressBook) delete(c *gin.Context, scope service.OwnerScope) {
 		return
 	}
 	id := f.RowId
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	respondBook(c, service.AllService.AddressBookService.Delete(c.Request.Context(), scope, f.RowId))
+	respondBook(c, ct.AddressBookService.Delete(c.Request.Context(), scope, f.RowId))
 }

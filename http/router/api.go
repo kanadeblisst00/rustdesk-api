@@ -1,20 +1,20 @@
 package router
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	_ "github.com/lejianwen/rustdesk-api/v2/docs/api"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
-	"net/http"
 )
 
-func ApiInit(g *gin.Engine) {
+func (r Routes) ApiInit(g *gin.Engine) {
 
 	//swagger
-	if global.Config.App.ShowSwagger == 1 {
+	if r.Config.App.ShowSwagger == 1 {
 		g.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.InstanceName("api")))
 	}
 	// 加载 HTML 模板
@@ -23,7 +23,11 @@ func ApiInit(g *gin.Engine) {
 	frg := g.Group("/api")
 
 	{
-		i := &api.Index{}
+		i := &api.Index{
+			PeerService: r.Services.PeerService,
+			Logger:      r.Logger,
+			AppService:  r.Services.AppService,
+		}
 		frg.GET("/", i.Index)
 		frg.GET("/version", i.Version)
 
@@ -31,7 +35,7 @@ func ApiInit(g *gin.Engine) {
 	}
 
 	{
-		l := &api.Login{Password: passwordLogin()}
+		l := r.apiLogin()
 		// 如果返回oidc则可以通过oidc登录
 		frg.GET("/login-options", l.LoginOptions)
 		frg.POST("/login", l.Login)
@@ -39,7 +43,11 @@ func ApiInit(g *gin.Engine) {
 	}
 
 	{
-		o := &api.Oauth{}
+		o := &api.Oauth{
+			OauthService: r.Services.OauthService,
+			UserService:  r.Services.UserService,
+			Localizer:    r.Localizer,
+		}
 		// [method:POST] [uri:/api/oidc/auth]
 		frg.POST("/oidc/auth", o.OidcAuth)
 		// [method:GET] [uri:/api/oidc/auth-query?code=abc&id=xxxxx&uuid=xxxxx]
@@ -54,35 +62,39 @@ func ApiInit(g *gin.Engine) {
 		frg.GET("/oidc/msg", o.Message)
 	}
 	{
-		pe := &api.Peer{}
+		pe := &api.Peer{PeerService: r.Services.PeerService, AppService: r.Services.AppService}
 		//提交系统信息
 		frg.POST("/sysinfo", pe.SysInfo)
 		frg.POST("/sysinfo_ver", pe.SysInfoVer)
 	}
 
-	if global.Config.App.WebClient == 1 {
-		WebClientRoutes(frg)
+	if r.Config.App.WebClient == 1 {
+		r.WebClientRoutes(frg)
 	}
 
 	{
-		au := &api.Audit{}
-		audit := frg.Group("/audit").Use(middleware.AuditIngest(global.Config.App.AuditAllowedSources))
+		au := &api.Audit{AuditService: r.Services.AuditService, Logger: r.Logger}
+		audit := frg.Group("/audit").Use(middleware.AuditIngest(r.Config.App.AuditAllowedSources))
 		audit.POST("/conn", au.AuditConn)
 		audit.POST("/file", au.AuditFile)
 	}
 
-	frg.Use(middleware.RustAuth())
+	frg.Use(middleware.RustAuth(r.Services.UserService))
 	{
 		u := &api.User{}
 		frg.GET("/user/info", u.Info)
 		frg.POST("/currentUser", u.Info)
 	}
 	{
-		l := &api.Login{Password: passwordLogin()}
+		l := r.apiLogin()
 		frg.POST("/logout", l.Logout)
 	}
 	{
-		gr := &api.Group{}
+		gr := &api.Group{
+			GroupService: r.Services.GroupService,
+			UserService:  r.Services.UserService,
+			PeerService:  r.Services.PeerService,
+		}
 		frg.GET("/users", gr.Users)
 		frg.GET("/peers", gr.Peers)
 		// /api/device-group/accessible?current=1&pageSize=100
@@ -90,21 +102,21 @@ func ApiInit(g *gin.Engine) {
 	}
 
 	{
-		ab := &api.Ab{}
+		ab := r.apiAb()
 		//获取地址
 		frg.GET("/ab", ab.Ab)
 		//更新地址
 		frg.POST("/ab", ab.UpAb)
 	}
 
-	PersonalRoutes(frg)
+	r.PersonalRoutes(frg)
 	//访问静态文件
-	g.StaticFS("/upload", http.Dir(global.Config.Gin.ResourcesPath+"/public/upload"))
+	g.StaticFS("/upload", http.Dir(r.Config.Gin.ResourcesPath+"/public/upload"))
 }
 
-func PersonalRoutes(frg *gin.RouterGroup) {
+func (r Routes) PersonalRoutes(frg *gin.RouterGroup) {
 	{
-		ab := &api.Ab{}
+		ab := r.apiAb()
 		frg.POST("/ab/personal", ab.Personal)
 		//[method:POST] [uri:/api/ab/settings] Request
 		frg.POST("/ab/settings", ab.Settings)
@@ -133,14 +145,26 @@ func PersonalRoutes(frg *gin.RouterGroup) {
 
 }
 
-func WebClientRoutes(frg *gin.RouterGroup) {
-	w := &api.WebClient{}
+func (r Routes) WebClientRoutes(frg *gin.RouterGroup) {
+	w := &api.WebClient{AddressBookService: r.Services.AddressBookService, Config: &r.Config}
 	{
 		frg.POST("/shared-peer", w.SharedPeer)
 	}
 	{
-		frg.POST("/server-config", middleware.RustAuth(), w.ServerConfig)
-		frg.POST("/server-config-v2", middleware.RustAuth(), w.ServerConfigV2)
+		frg.POST("/server-config", middleware.RustAuth(r.Services.UserService), w.ServerConfig)
+		frg.POST("/server-config-v2", middleware.RustAuth(r.Services.UserService), w.ServerConfigV2)
 	}
 
+}
+
+func (r Routes) apiAb() *api.Ab {
+	return &api.Ab{AddressBookService: r.Services.AddressBookService, Config: &r.Config}
+}
+
+func (r Routes) apiLogin() *api.Login {
+	return &api.Login{
+		Config:       &r.Config,
+		OauthService: r.Services.OauthService,
+		Password:     r.passwordLogin(),
+	}
 }

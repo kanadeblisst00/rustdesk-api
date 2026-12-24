@@ -8,26 +8,28 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
+	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/http/router"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/sirupsen/logrus"
 )
 
-func ApiInit() error {
-	handler := newRouter()
+func ApiInit(rt *app.Runtime) error {
+	gin.SetMode(rt.Config.Gin.Mode)
+	handler := newRouter(rt)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	go pruneAuditReceipts(ctx)
-	err := Run(handler, global.Config.Gin.ApiAddr)
+	go pruneAuditReceipts(ctx, rt.Services.AuditService, rt.Logger)
+	err := Run(handler, rt.Config.Gin)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
 }
 
-func pruneAuditReceipts(ctx context.Context) {
+func pruneAuditReceipts(ctx context.Context, audit *service.AuditService, logger *logrus.Logger) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {
@@ -36,21 +38,20 @@ func pruneAuditReceipts(ctx context.Context) {
 			return
 		case now := <-ticker.C:
 			runCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			err := service.AllService.AuditService.PruneAuditReceipts(runCtx, now.Add(-24*time.Hour))
+			err := audit.PruneAuditReceipts(runCtx, now.Add(-24*time.Hour))
 			cancel()
 			if err != nil && ctx.Err() == nil {
-				global.Logger.WithError(err).Warn("Failed to prune audit receipts")
+				logger.WithError(err).Warn("Failed to prune audit receipts")
 			}
 		}
 	}
 }
 
-func newRouter() *gin.Engine {
-	gin.SetMode(global.Config.Gin.Mode)
+func newRouter(rt *app.Runtime) *gin.Engine {
 	g := gin.New()
 
 	var trustedProxies []string
-	if proxies := strings.TrimSpace(global.Config.Gin.TrustProxy); proxies != "" {
+	if proxies := strings.TrimSpace(rt.Config.Gin.TrustProxy); proxies != "" {
 		trustedProxies = strings.Split(proxies, ",")
 		for i, proxy := range trustedProxies {
 			trustedProxies[i] = strings.TrimSpace(proxy)
@@ -60,18 +61,17 @@ func newRouter() *gin.Engine {
 		panic(err)
 	}
 
-	if global.Config.Gin.Mode == gin.ReleaseMode {
-		//修改gin Recovery日志 输出为logger的输出点
-		if global.Logger != nil {
-			gin.DefaultErrorWriter = global.Logger.WriterLevel(logrus.ErrorLevel)
-		}
+	recovery := gin.Recovery()
+	if rt.Config.Gin.Mode == gin.ReleaseMode && rt.Logger != nil {
+		recovery = gin.RecoveryWithWriter(rt.Logger.WriterLevel(logrus.ErrorLevel))
 	}
 	g.NoRoute(func(c *gin.Context) {
 		c.String(http.StatusNotFound, "404 not found")
 	})
-	g.Use(middleware.Logger(), gin.Recovery(), middleware.BodyLimit(global.Config.Gin.BodyLimit()))
-	router.WebInit(g)
-	router.Init(g)
-	router.ApiInit(g)
+	g.Use(middleware.Logger(rt.Logger), recovery, response.Localize(rt.Localizer, rt.Logger), middleware.BodyLimit(rt.Config.Gin.BodyLimit()))
+	routes := router.Routes{Runtime: rt}
+	routes.WebInit(g)
+	routes.Init(g)
+	routes.ApiInit(g)
 	return g
 }

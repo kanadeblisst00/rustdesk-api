@@ -9,13 +9,12 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
-	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
 )
 
-func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
+func testReportingRoutes(t *testing.T, rt *app.Runtime, db *gorm.DB, handler *gin.Engine) {
 	t.Helper()
 	postWithToken := func(path, body, token string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", path, strings.NewReader(body))
@@ -109,7 +108,7 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		if rec := postWithToken("/api/logout", "", login.AccessToken); rec.Code != stdhttp.StatusInternalServerError {
 			t.Fatalf("logout returned HTTP %d after rollback", rec.Code)
 		}
-		if _, err := service.AllService.UserService.Authenticate(context.Background(), login.AccessToken); err != nil {
+		if _, err := rt.Services.UserService.Authenticate(context.Background(), login.AccessToken); err != nil {
 			t.Fatal("logout removed the session despite rollback")
 		}
 		if err := db.Exec("DROP TRIGGER reject_owner_clear").Error; err != nil {
@@ -123,11 +122,11 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		}
 	})
 	t.Run("registration respects password login policy and confirmation", func(t *testing.T) {
-		previous := global.Config.App
-		t.Cleanup(func() { global.Config.App = previous })
-		global.Config.App.Register = true
-		global.Config.App.RegisterStatus = int(model.COMMON_STATUS_ENABLE)
-		global.Config.App.DisablePwdLogin = true
+		previous := rt.Config.App
+		t.Cleanup(func() { rt.Config.App = previous })
+		rt.Config.App.Register = true
+		rt.Config.App.RegisterStatus = int(model.COMMON_STATUS_ENABLE)
+		rt.Config.App.DisablePwdLogin = true
 
 		const route = "/api/admin/user/register"
 		const form = `{"username":"new-registrant","password":"new-password","confirm_password":"new-password"}`
@@ -154,7 +153,7 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		if res := decode(post(route, form)); res.Code == 0 || res.Data.Token != "" {
 			t.Fatal("registration bypassed password login disablement")
 		}
-		global.Config.App.DisablePwdLogin = false
+		rt.Config.App.DisablePwdLogin = false
 		const mismatch = `{"username":"new-registrant","password":"new-password","confirm_password":"other-password"}`
 		if res := decode(post(route, mismatch)); res.Code == 0 || res.Data.Token != "" {
 			t.Fatal("registration accepted a mismatched password confirmation")

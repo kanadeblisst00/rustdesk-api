@@ -2,18 +2,21 @@ package admin
 
 import (
 	"context"
-	"github.com/lejianwen/rustdesk-api/v2/http/controller"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"strconv"
 )
 
 type Tag struct {
+	TagService  *service.TagService
+	UserService *service.UserService
+	Validator   *app.Validator
 }
 
 // Detail 标签
@@ -30,9 +33,9 @@ type Tag struct {
 func (ct *Tag) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	t := service.AllService.TagService.InfoById(uint(iid))
+	t := ct.TagService.InfoById(uint(iid))
 	u := controller.CurrentUser(c)
-	if !service.AllService.UserService.IsAdmin(u) && t.UserId != u.Id {
+	if !ct.UserService.IsAdmin(u) && t.UserId != u.Id {
 		response.Fail(c, 101, response.TranslateMsg(c, "NoAccess"))
 		return
 	}
@@ -56,7 +59,7 @@ func (ct *Tag) Detail(c *gin.Context) {
 // @Router /admin/tag/create [post]
 // @Security token
 func (ct *Tag) Create(c *gin.Context) {
-	mutateTag(c, service.Managed(0), service.AllService.TagService.Create)
+	ct.mutateTag(c, service.Managed(0), ct.TagService.Create)
 }
 
 // Create 创建标签
@@ -71,7 +74,7 @@ func (ct *Tag) Create(c *gin.Context) {
 // @Router /admin/my/tag/create [post]
 // @Security token
 func (ct *Tag) CreateMine(c *gin.Context) {
-	mutateTag(c, personalScope(c), service.AllService.TagService.Create)
+	ct.mutateTag(c, personalScope(c), ct.TagService.Create)
 }
 
 // List 列表
@@ -116,7 +119,7 @@ func (ct *Tag) list(c *gin.Context, scope service.OwnerScope) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.TagService.List(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, query.CollectionId)
+	res, err := ct.TagService.List(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, query.CollectionId)
 	respondList(c, res, err)
 }
 
@@ -132,7 +135,7 @@ func (ct *Tag) list(c *gin.Context, scope service.OwnerScope) {
 // @Router /admin/tag/update [post]
 // @Security token
 func (ct *Tag) Update(c *gin.Context) {
-	mutateTag(c, service.Managed(0), service.AllService.TagService.Update)
+	ct.mutateTag(c, service.Managed(0), ct.TagService.Update)
 }
 
 // Update 编辑
@@ -147,7 +150,7 @@ func (ct *Tag) Update(c *gin.Context) {
 // @Router /admin/my/tag/update [post]
 // @Security token
 func (ct *Tag) UpdateMine(c *gin.Context) {
-	mutateTag(c, personalScope(c), service.AllService.TagService.Update)
+	ct.mutateTag(c, personalScope(c), ct.TagService.Update)
 }
 
 // Delete 删除
@@ -180,13 +183,13 @@ func (ct *Tag) DeleteMine(c *gin.Context) {
 	ct.delete(c, personalScope(c))
 }
 
-func mutateTag(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.Tag) error) {
+func (ct *Tag) mutateTag(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.Tag) error) {
 	f := &admin.TagForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
@@ -201,10 +204,10 @@ func (ct *Tag) delete(c *gin.Context, scope service.OwnerScope) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	respondBook(c, service.AllService.TagService.Delete(c.Request.Context(), scope, f.Id))
+	respondBook(c, ct.TagService.Delete(c.Request.Context(), scope, f.Id))
 }

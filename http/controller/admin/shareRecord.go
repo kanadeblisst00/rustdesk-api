@@ -2,13 +2,15 @@ package admin
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type ShareRecord struct {
+	ShareRecordService *service.ShareRecordService
+	Validator          *app.Validator
 }
 
 // List 列表
@@ -31,7 +33,7 @@ func (sr *ShareRecord) List(c *gin.Context) {
 		return
 	}
 	scope := service.Managed(query.UserId)
-	res, err := service.AllService.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
+	res, err := sr.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -54,7 +56,7 @@ func (sr *ShareRecord) ListMine(c *gin.Context) {
 		return
 	}
 	scope := personalScope(c)
-	res, err := service.AllService.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
+	res, err := sr.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -95,12 +97,12 @@ func (sr *ShareRecord) delete(c *gin.Context, scope service.OwnerScope) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := sr.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	err := service.AllService.ShareRecordService.Delete(c.Request.Context(), scope, f.Id)
+	err := sr.ShareRecordService.Delete(c.Request.Context(), scope, f.Id)
 	respondMutation(c, err)
 }
 
@@ -144,6 +146,6 @@ func (sr *ShareRecord) batchDelete(c *gin.Context, scope service.OwnerScope) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	err := service.AllService.ShareRecordService.BatchDelete(c.Request.Context(), scope, f.Ids)
+	err := sr.ShareRecordService.BatchDelete(c.Request.Context(), scope, f.Ids)
 	respondMutation(c, err)
 }

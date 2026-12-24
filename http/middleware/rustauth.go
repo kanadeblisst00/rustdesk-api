@@ -7,11 +7,11 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
-func RustAuth() gin.HandlerFunc {
+func RustAuth(users *service.UserService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		scheme, token, hasSeparator := strings.Cut(c.GetHeader("Authorization"), " ")
 		token = strings.TrimLeft(token, " ")
-		if !hasSeparator || !strings.EqualFold(scheme, "Bearer") || authenticate(c, service.AllService.UserService, token) != nil {
+		if !hasSeparator || !strings.EqualFold(scheme, "Bearer") || authenticate(c, users, token) != nil {
 			unauthorized(c)
 			return
 		}

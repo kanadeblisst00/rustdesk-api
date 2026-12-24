@@ -2,14 +2,18 @@ package admin
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type Rustdesk struct {
+	ServerCmdService *service.ServerCmdService
+	Validator        *app.Validator
+	Config           *config.Config
 }
 
 type RustdeskCmd struct {
@@ -30,7 +34,7 @@ func (r *Rustdesk) CmdList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.ServerCmdService.List(c.Request.Context(), q.Page, 9999)
+	res, err := r.ServerCmdService.List(c.Request.Context(), q.Page, 9999)
 	if err != nil {
 		respondList(c, nil, err)
 		return
@@ -63,13 +67,13 @@ func (r *Rustdesk) CmdDelete(c *gin.Context) {
 		return
 	}
 
-	ex := service.AllService.ServerCmdService.Info(f.Id)
+	ex := r.ServerCmdService.Info(f.Id)
 	if ex.Id == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
 	}
 
-	err := service.AllService.ServerCmdService.Delete(ex)
+	err := r.ServerCmdService.Delete(ex)
 	if err != nil {
 		response.Fail(c, 101, err.Error())
 		return
@@ -91,12 +95,12 @@ func (r *Rustdesk) CmdCreate(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := r.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	err := service.AllService.ServerCmdService.Create(f)
+	err := r.ServerCmdService.Create(f)
 	if err != nil {
 		response.Fail(c, 101, err.Error())
 		return
@@ -134,12 +138,12 @@ func (r *Rustdesk) SendCmd(c *gin.Context) {
 	port := 0
 	switch rc.Target {
 	case model.ServerCmdTargetIdServer:
-		port = global.Config.Admin.IdServerPort - 1
+		port = r.Config.Admin.IdServerPort - 1
 	case model.ServerCmdTargetRelayServer:
-		port = global.Config.Admin.RelayServerPort
+		port = r.Config.Admin.RelayServerPort
 	}
 
-	res, err := service.AllService.ServerCmdService.SendCmd(port, rc.Cmd, rc.Option)
+	res, err := r.ServerCmdService.SendCmd(port, rc.Cmd, rc.Option)
 	if err != nil {
 		response.Fail(c, 101, err.Error())
 		return

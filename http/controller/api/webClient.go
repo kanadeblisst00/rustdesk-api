@@ -1,16 +1,19 @@
 package api
 
 import (
+	"time"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"time"
 )
 
 type WebClient struct {
+	AddressBookService *service.AddressBookService
+	Config             *config.Config
 }
 
 // ServerConfig 服务配置
@@ -27,7 +30,7 @@ func (i *WebClient) ServerConfig(c *gin.Context) {
 	u := controller.CurrentUser(c)
 
 	peers := map[string]*api.WebClientPeerPayload{}
-	abs, queryErr := service.AllService.AddressBookService.ClientPeers(c.Request.Context(), u.Id, 0, 100)
+	abs, queryErr := i.AddressBookService.ClientPeers(c.Request.Context(), u.Id, 0, 100)
 	if queryErr != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
 		return
@@ -40,8 +43,8 @@ func (i *WebClient) ServerConfig(c *gin.Context) {
 	response.Success(
 		c,
 		gin.H{
-			"id_server": global.Config.Rustdesk.IdServer,
-			"key":       global.Config.Rustdesk.Key,
+			"id_server": i.Config.Rustdesk.IdServer,
+			"key":       i.Config.Rustdesk.Key,
 			"peers":     peers,
 		},
 	)
@@ -64,7 +67,7 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	sr := service.AllService.AddressBookService.SharedPeer(form.ShareToken)
+	sr := i.AddressBookService.SharedPeer(form.ShareToken)
 	if sr == nil || sr.Id == 0 {
 		response.Fail(c, 101, "share not found")
 		return
@@ -78,7 +81,7 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 		}
 	}
 
-	ab := service.AllService.AddressBookService.InfoByUserIdAndId(sr.UserId, sr.PeerId)
+	ab := i.AddressBookService.InfoByUserIdAndId(sr.UserId, sr.PeerId)
 	if ab.RowId == 0 {
 		response.Fail(c, 101, "peer not found")
 		return
@@ -88,8 +91,8 @@ func (i *WebClient) SharedPeer(c *gin.Context) {
 	pp.Info.Username = ab.Username
 	pp.Info.Hostname = ab.Hostname
 	response.Success(c, gin.H{
-		"id_server": global.Config.Rustdesk.IdServer,
-		"key":       global.Config.Rustdesk.Key,
+		"id_server": i.Config.Rustdesk.IdServer,
+		"key":       i.Config.Rustdesk.Key,
 		"peer":      pp,
 	})
 }
@@ -108,8 +111,8 @@ func (i *WebClient) ServerConfigV2(c *gin.Context) {
 	response.Success(
 		c,
 		gin.H{
-			"id_server": global.Config.Rustdesk.IdServer,
-			"key":       global.Config.Rustdesk.Key,
+			"id_server": i.Config.Rustdesk.IdServer,
+			"key":       i.Config.Rustdesk.Key,
 		},
 	)
 }

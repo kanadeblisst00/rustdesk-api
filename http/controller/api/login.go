@@ -2,19 +2,22 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	apiResp "github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"net/http"
 )
 
 type Login struct {
-	Password controller.PasswordLogin
+	Config       *config.Config
+	OauthService *service.OauthService
+	Password     controller.PasswordLogin
 }
 
 // Login 登录
@@ -29,7 +32,7 @@ type Login struct {
 // @Router /login [post]
 func (l *Login) Login(c *gin.Context) {
 
-	if global.Config.App.DisablePwdLogin {
+	if l.Config.App.DisablePwdLogin {
 		response.Error(c, response.TranslateMsg(c, "PwdLoginDisabled"))
 		return
 	}
@@ -72,8 +75,8 @@ func (l *Login) Login(c *gin.Context) {
 // @Failure 500 {object} response.ErrorResponse
 // @Router /login-options [get]
 func (l *Login) LoginOptions(c *gin.Context) {
-	ops := service.AllService.OauthService.GetOauthProviders()
-	if global.Config.App.WebSso {
+	ops := l.OauthService.GetOauthProviders()
+	if l.Config.App.WebSso {
 		ops = append(ops, model.OauthTypeWebauth)
 	}
 	var oidcItems []map[string]string
@@ -104,8 +107,8 @@ func (l *Login) LoginOptions(c *gin.Context) {
 // @Router /logout [post]
 func (l *Login) Logout(c *gin.Context) {
 	u := controller.CurrentUser(c)
-	if err := service.AllService.UserService.Revoke(u, c.GetString("token")); err != nil {
-		global.Logger.WithError(err).Error("Failed to revoke RustDesk session")
+	if err := l.Password.Users.Revoke(u, c.GetString("token")); err != nil {
+		l.Password.Logger.WithError(err).Error("Failed to revoke RustDesk session")
 		c.JSON(http.StatusInternalServerError, response.ErrorResponse{Error: response.TranslateMsg(c, "SystemError")})
 		return
 	}

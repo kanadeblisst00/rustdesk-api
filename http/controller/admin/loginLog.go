@@ -2,14 +2,16 @@ package admin
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type LoginLog struct {
+	LoginLogService *service.LoginLogService
+	Validator       *app.Validator
 }
 
 // List 列表
@@ -32,7 +34,7 @@ func (ct *LoginLog) List(c *gin.Context) {
 		return
 	}
 	scope := service.Managed(uint(max(0, query.UserId)))
-	res, err := service.AllService.LoginLogService.List(c.Request.Context(), scope, query.Page, query.PageSize)
+	res, err := ct.LoginLogService.List(c.Request.Context(), scope, query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -56,7 +58,7 @@ func (ct *LoginLog) ListMine(c *gin.Context) {
 		return
 	}
 	scope := personalScope(c)
-	res, err := service.AllService.LoginLogService.List(c.Request.Context(), scope, query.Page, query.PageSize)
+	res, err := ct.LoginLogService.List(c.Request.Context(), scope, query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -97,12 +99,12 @@ func (ct *LoginLog) delete(c *gin.Context, scope service.OwnerScope) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	err := service.AllService.LoginLogService.Delete(c.Request.Context(), scope, f.Id)
+	err := ct.LoginLogService.Delete(c.Request.Context(), scope, f.Id)
 	respondMutation(c, err)
 }
 
@@ -147,6 +149,6 @@ func (ct *LoginLog) batchDelete(c *gin.Context, scope service.OwnerScope) {
 		return
 	}
 
-	err := service.AllService.LoginLogService.BatchDelete(c.Request.Context(), scope, f.Ids)
+	err := ct.LoginLogService.BatchDelete(c.Request.Context(), scope, f.Ids)
 	respondMutation(c, err)
 }

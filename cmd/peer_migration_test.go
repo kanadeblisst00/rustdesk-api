@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/internal/testdb"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/sirupsen/logrus"
@@ -18,10 +17,10 @@ func TestDatabasePeerIdentityMigration(t *testing.T) {
 	for _, scenario := range []string{"unique", "same UUID", "different UUID", "empty ID"} {
 		t.Run(scenario, func(t *testing.T) {
 			db := testdb.Open(t)
-			previousDB, previousLogger := global.DB, global.Logger
-			global.DB, global.Logger = db, logrus.New()
-			global.Logger.SetOutput(io.Discard)
-			t.Cleanup(func() { global.DB, global.Logger = previousDB, previousLogger })
+			a := &application{DB: db}
+			a.Logger = logrus.New()
+			a.Logger.SetOutput(io.Discard)
+
 			if err := db.AutoMigrate(&model.Version{}); err != nil {
 				t.Fatal(err)
 			}
@@ -57,7 +56,7 @@ func TestDatabasePeerIdentityMigration(t *testing.T) {
 				t.Fatal(err)
 			}
 			if scenario != "unique" {
-				err := DatabaseAutoUpdate()
+				err := a.DatabaseAutoUpdate()
 				if err == nil || !strings.Contains(err.Error(), "1 duplicate device ID groups") {
 					t.Fatalf("duplicate data did not stop the upgrade with a diagnostic: %v", err)
 				}
@@ -86,7 +85,7 @@ func TestDatabasePeerIdentityMigration(t *testing.T) {
 				}); err != nil {
 					t.Fatal(err)
 				}
-				if err := DatabaseAutoUpdate(); err == nil || !strings.Contains(err.Error(), "simulated version write failure") {
+				if err := a.DatabaseAutoUpdate(); err == nil || !strings.Contains(err.Error(), "simulated version write failure") {
 					t.Fatalf("missing injected failure: %v", err)
 				}
 				if db.Migrator().HasIndex(&model.Peer{}, "uidx_peers_id") || !db.Migrator().HasIndex(&model.Peer{}, "idx_peers_id") {
@@ -96,10 +95,10 @@ func TestDatabasePeerIdentityMigration(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := DatabaseAutoUpdate(); err != nil {
+			if err := a.DatabaseAutoUpdate(); err != nil {
 				t.Fatalf("migration retry failed: %v", err)
 			}
-			if err := DatabaseAutoUpdate(); err != nil {
+			if err := a.DatabaseAutoUpdate(); err != nil {
 				t.Fatalf("restarting after migration failed: %v", err)
 			}
 			var version model.Version

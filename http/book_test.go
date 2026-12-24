@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
-	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
 )
 
-func testBookHTTP(t *testing.T, db *gorm.DB, handler http.Handler) {
+func testBookHTTP(t *testing.T, rt *app.Runtime, db *gorm.DB, handler http.Handler) {
 	if err := db.AutoMigrate(&model.AddressBookCollection{}, &model.AddressBook{}, &model.Tag{}, &model.AddressBookCollectionRule{}, &model.ShareRecord{}); err != nil {
 		t.Fatal(err)
 	}
@@ -22,7 +22,7 @@ func testBookHTTP(t *testing.T, db *gorm.DB, handler http.Handler) {
 	if err := db.Create(user).Error; err != nil {
 		t.Fatal(err)
 	}
-	token := service.AllService.UserService.Issue(context.Background(), user, &model.LoginLog{UserId: user.Id})
+	token := rt.Services.UserService.Issue(context.Background(), user, &model.LoginLog{UserId: user.Id})
 	if token == nil {
 		t.Fatal("book session")
 	}
@@ -44,12 +44,12 @@ func testBookHTTP(t *testing.T, db *gorm.DB, handler http.Handler) {
 		send("PUT", "peer/update/"+guid, body, 400)
 	}
 	send("PUT", "peer/update/"+guid, `{"id":"dev","alias":"","hash":"","tags":[],"user_id":222,"collection_id":555,"hostname":"ignored"}`, 200)
-	row := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(user.Id, "dev", 0)
+	row := rt.Services.AddressBookService.InfoByUserIdAndIdAndCid(user.Id, "dev", 0)
 	if row.RowId == 0 || row.Password != "unchanged" || row.Alias != "" || row.Hash != "" || row.Hostname != "" || string(row.Tags) != "[]" || !row.ForceAlwaysRelay {
 		t.Fatal("patch changed omitted or protected fields")
 	}
 	send("PUT", "peer/update/"+guid, `{"id":"dev","tags":null}`, 200)
-	if got := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(user.Id, "dev", 0); string(got.Tags) != "null" {
+	if got := rt.Services.AddressBookService.InfoByUserIdAndIdAndCid(user.Id, "dev", 0); string(got.Tags) != "null" {
 		t.Fatal("explicit null tags lost")
 	}
 	send("POST", "peers?ab="+guid+"-extra", "", 400)
@@ -66,7 +66,7 @@ func testBookHTTP(t *testing.T, db *gorm.DB, handler http.Handler) {
 	send("DELETE", "peer/"+guid, `["dev"]`, 200)
 }
 
-func testAdminBookScopes(t *testing.T, db *gorm.DB, handler http.Handler) {
+func testAdminBookScopes(t *testing.T, rt *app.Runtime, db *gorm.DB, handler http.Handler) {
 	yes := true
 	staff := &model.User{Username: "book-admin", GroupId: 8, IsAdmin: &yes}
 	if err := db.Create(staff).Error; err != nil {
@@ -77,7 +77,7 @@ func testAdminBookScopes(t *testing.T, db *gorm.DB, handler http.Handler) {
 		t.Fatal(err)
 	}
 	authenticate := func(user *model.User) string {
-		session := service.AllService.UserService.Issue(context.Background(), user, &model.LoginLog{UserId: user.Id})
+		session := rt.Services.UserService.Issue(context.Background(), user, &model.LoginLog{UserId: user.Id})
 		if session == nil {
 			t.Fatal("missing session")
 		}
@@ -113,7 +113,7 @@ func testAdminBookScopes(t *testing.T, db *gorm.DB, handler http.Handler) {
 	if request("GET", "my/address_book/list", userToken, "", 0) != 1 {
 		t.Fatal("personal filter")
 	}
-	row := service.AllService.AddressBookService.InfoByUserIdAndIdAndCid(member.Id, "personal", 0)
+	row := rt.Services.AddressBookService.InfoByUserIdAndIdAndCid(member.Id, "personal", 0)
 	body := fmt.Sprintf("{\"row_id\":%d}", row.RowId)
 	request("POST", "my/address_book/delete", adminToken, body, 101)
 	request("POST", "address_book/delete", adminToken, body, 0)

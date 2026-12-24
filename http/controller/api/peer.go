@@ -14,6 +14,8 @@ import (
 )
 
 type Peer struct {
+	PeerService *service.PeerService
+	AppService  *service.AppService
 }
 
 // SysInfo
@@ -38,7 +40,7 @@ func (p *Peer) SysInfo(c *gin.Context) {
 		return
 	}
 
-	err = service.AllService.PeerService.ReportDevice(f.ToPeer())
+	err = p.PeerService.ReportDevice(f.ToPeer())
 	if errors.Is(err, service.ErrPeerIdentityMismatch) {
 		c.JSON(http.StatusConflict, response.ErrorResponse{Error: err.Error()})
 		return
@@ -64,8 +66,8 @@ func (p *Peer) SysInfo(c *gin.Context) {
 // @Router /sysinfo_ver [post]
 func (p *Peer) SysInfoVer(c *gin.Context) {
 	//读取resources/version文件
-	v := service.AllService.AppService.GetAppVersion()
+	v := p.AppService.GetAppVersion()
 	// 加上启动时间，方便client上传信息
-	v = fmt.Sprintf("%s\n%s", v, service.AllService.AppService.GetStartTime())
+	v = fmt.Sprintf("%s\n%s", v, p.AppService.GetStartTime())
 	c.String(http.StatusOK, v)
 }

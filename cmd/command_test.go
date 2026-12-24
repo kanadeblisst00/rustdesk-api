@@ -7,9 +7,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/lejianwen/rustdesk-api/v2/global"
-	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 // Run the Cobra lifecycle in a child process. The database uses a relative
@@ -43,11 +40,13 @@ func TestCommandInitialization(t *testing.T) {
 		}
 		return
 	}
-	global.ConfigPath = "test.yaml"
+	a := &application{}
+	rootCmd := a.command()
+	a.ConfigPath = "test.yaml"
 	if err := rootCmd.PersistentPreRunE(rootCmd, nil); err != nil {
 		t.Fatal(err)
 	}
-	db, err := global.DB.DB()
+	db, err := a.DB.DB()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,11 +58,11 @@ func TestCommandInitialization(t *testing.T) {
 		if err := rootCmd.Execute(); err != nil {
 			t.Fatal(err)
 		}
-		db, err := global.DB.DB()
+		db, err := a.DB.DB()
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := service.AllService.UserService.InfoByUsernamePassword(context.Background(), "admin", args[len(args)-1]); got.Id != 1 {
+		if got := a.Services.UserService.InfoByUsernamePassword(context.Background(), "admin", args[len(args)-1]); got.Id != 1 {
 			t.Fatalf("%s did not update the administrator", args[0])
 		}
 		if err := db.Close(); err != nil {

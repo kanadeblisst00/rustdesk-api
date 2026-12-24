@@ -2,14 +2,16 @@ package admin
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type UserToken struct {
+	UserService *service.UserService
+	Validator   *app.Validator
 }
 
 // List 列表
@@ -32,7 +34,7 @@ func (ct *UserToken) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.UserService.TokenList(c.Request.Context(), query.Page, query.PageSize, query.UserId)
+	res, err := ct.UserService.TokenList(c.Request.Context(), query.Page, query.PageSize, query.UserId)
 	respondList(c, res, err)
 }
 
@@ -54,19 +56,19 @@ func (ct *UserToken) Delete(c *gin.Context) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	l := service.AllService.UserService.TokenInfoById(f.Id)
+	l := ct.UserService.TokenInfoById(f.Id)
 	u := controller.CurrentUser(c)
-	if !service.AllService.UserService.IsAdmin(u) && l.UserId != u.Id {
+	if !ct.UserService.IsAdmin(u) && l.UserId != u.Id {
 		response.Fail(c, 101, response.TranslateMsg(c, "NoAccess"))
 		return
 	}
 	if l.Id > 0 {
-		err := service.AllService.UserService.DeleteToken(l)
+		err := ct.UserService.DeleteToken(l)
 		if err == nil {
 			response.Success(c, nil)
 			return
@@ -99,7 +101,7 @@ func (ct *UserToken) BatchDelete(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	err := service.AllService.UserService.BatchDeleteUserToken(ids)
+	err := ct.UserService.BatchDeleteUserToken(ids)
 	if err == nil {
 		response.Success(c, nil)
 		return

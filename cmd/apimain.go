@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/lejianwen/rustdesk-api/v2/config"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
 	"github.com/lejianwen/rustdesk-api/v2/lib/logger"
@@ -36,44 +36,57 @@ const DatabaseVersion = 269
 // @in header
 // @name Authorization
 
-var rootCmd = &cobra.Command{
-	Use:   "apimain",
-	Short: "RUSTDESK API SERVER",
-	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
-		return InitGlobal()
-	},
-	RunE: func(cmd *cobra.Command, args []string) error {
-		global.Logger.Info("API SERVER START")
-		return http.ApiInit()
-	},
+type application struct {
+	app.Runtime
+	ConfigPath string
+	DB         *gorm.DB
+	Jwt        *jwt.Jwt
 }
 
-var resetPwdCmd = &cobra.Command{
-	Use:     "reset-admin-pwd [pwd]",
-	Example: "reset-admin-pwd 123456",
-	Short:   "Reset Admin Password",
-	Args:    cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		return resetUserPassword(1, args[0])
-	},
+func (a *application) command() *cobra.Command {
+	rootCmd := &cobra.Command{
+		Use:   "apimain",
+		Short: "RUSTDESK API SERVER",
+		PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+			return a.initialize()
+		},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a.Logger.Info("API SERVER START")
+			return http.ApiInit(&a.Runtime)
+		},
+	}
+
+	resetPwdCmd := &cobra.Command{
+		Use:     "reset-admin-pwd [pwd]",
+		Example: "reset-admin-pwd 123456",
+		Short:   "Reset Admin Password",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return a.resetUserPassword(1, args[0])
+		},
+	}
+
+	resetUserPwdCmd := &cobra.Command{
+		Use:     "reset-pwd [userId] [pwd]",
+		Example: "reset-pwd 2 123456",
+		Short:   "Reset User Password",
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			uid, err := strconv.ParseUint(args[0], 10, strconv.IntSize)
+			if err != nil || uid == 0 {
+				return errors.New("user ID must be a positive integer")
+			}
+			return a.resetUserPassword(uint(uid), args[1])
+		},
+	}
+
+	rootCmd.PersistentFlags().StringVarP(&a.ConfigPath, "config", "c", "./conf/config.yaml", "choose config file")
+	rootCmd.AddCommand(resetPwdCmd, resetUserPwdCmd)
+	return rootCmd
 }
 
-var resetUserPwdCmd = &cobra.Command{
-	Use:     "reset-pwd [userId] [pwd]",
-	Example: "reset-pwd 2 123456",
-	Short:   "Reset User Password",
-	Args:    cobra.ExactArgs(2),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		uid, err := strconv.ParseUint(args[0], 10, strconv.IntSize)
-		if err != nil || uid == 0 {
-			return errors.New("user ID must be a positive integer")
-		}
-		return resetUserPassword(uint(uid), args[1])
-	},
-}
-
-func resetUserPassword(userID uint, password string) error {
-	users := service.AllService.UserService
+func (a *application) resetUserPassword(userID uint, password string) error {
+	users := a.Services.UserService
 	user := users.InfoById(userID)
 	if user.Id == 0 {
 		return errors.New("user not found")
@@ -81,61 +94,59 @@ func resetUserPassword(userID uint, password string) error {
 	if err := users.ChangePassword(user, password); err != nil {
 		return fmt.Errorf("reset password: %w", err)
 	}
-	global.Logger.Info("reset password success")
+	a.Logger.Info("reset password success")
 	return nil
 }
 
-func init() {
-	rootCmd.PersistentFlags().StringVarP(&global.ConfigPath, "config", "c", "./conf/config.yaml", "choose config file")
-	rootCmd.AddCommand(resetPwdCmd, resetUserPwdCmd)
-}
 func main() {
+	a := &application{}
+	rootCmd := a.command()
 	if err := rootCmd.Execute(); err != nil {
-		if global.Logger != nil {
-			global.Logger.Error(err)
+		if a.Logger != nil {
+			a.Logger.Error(err)
 		}
 		os.Exit(1)
 	}
 }
 
-func InitGlobal() error {
+func (a *application) initialize() error {
 	//配置解析
-	global.Viper = config.Init(&global.Config, global.ConfigPath)
+	config.Init(&a.Config, a.ConfigPath)
 
 	//日志
-	global.Logger = logger.New(&logger.Config{
-		Path:         global.Config.Logger.Path,
-		Level:        global.Config.Logger.Level,
-		ReportCaller: global.Config.Logger.ReportCaller,
+	a.Logger = logger.New(&logger.Config{
+		Path:         a.Config.Logger.Path,
+		Level:        a.Config.Logger.Level,
+		ReportCaller: a.Config.Logger.ReportCaller,
 	})
 
-	global.InitI18n()
+	a.Localizer = app.NewLocalizer(a.Config.Gin.ResourcesPath, a.Config.Lang)
 
-	db, err := openDatabase(&global.Config, global.Logger)
+	db, err := openDatabase(&a.Config, a.Logger)
 	if err != nil {
 		return err
 	}
-	global.DB = db
+	a.DB = db
 
 	//validator
-	global.ApiInitValidator()
+	a.Validator = app.NewValidator(a.Config.Lang)
 
 	//jwt
-	global.Jwt = jwt.NewJwt(global.Config.Jwt.Key, global.Config.Jwt.ExpireDuration)
+	a.Jwt = jwt.NewJwt(a.Config.Jwt.Key, a.Config.Jwt.ExpireDuration)
 	//locker
-	global.Lock = lock.NewLocal()
+	locker := lock.NewLocal()
 
 	//service
-	service.AllService = service.New(&global.Config, global.DB, global.Logger, global.Jwt, global.Lock)
+	a.Services = service.New(&a.Config, a.DB, a.Logger, a.Jwt, locker)
 
-	global.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{
-		CaptchaThreshold: global.Config.App.CaptchaThreshold,
-		BanThreshold:     global.Config.App.BanThreshold,
+	a.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{
+		CaptchaThreshold: a.Config.App.CaptchaThreshold,
+		BanThreshold:     a.Config.App.BanThreshold,
 		AttemptsWindow:   10 * time.Minute,
 		BanDuration:      30 * time.Minute,
 	})
-	global.LoginLimiter.RegisterProvider(utils.B64StringCaptchaProvider{})
-	return DatabaseAutoUpdate()
+	a.LoginLimiter.RegisterProvider(utils.B64StringCaptchaProvider{})
+	return a.DatabaseAutoUpdate()
 }
 
 func openDatabase(cfg *config.Config, logWriter gormlogger.Writer) (*gorm.DB, error) {
@@ -162,10 +173,10 @@ func openDatabase(cfg *config.Config, logWriter gormlogger.Writer) (*gorm.DB, er
 	return db, nil
 }
 
-func DatabaseAutoUpdate() error {
+func (a *application) DatabaseAutoUpdate() error {
 	version := DatabaseVersion
 
-	db := global.DB
+	db := a.DB
 
 	var previous model.Version
 	if db.Migrator().HasTable(&model.Version{}) {
@@ -176,12 +187,12 @@ func DatabaseAutoUpdate() error {
 	if previous.Version >= uint(version) {
 		return nil
 	}
-	return Migrate(uint(version))
+	return a.Migrate(uint(version))
 }
 
-func Migrate(version uint) error {
-	global.Logger.Info("Migrating....", version)
-	err := global.DB.AutoMigrate(
+func (a *application) Migrate(version uint) error {
+	a.Logger.Info("Migrating....", version)
+	err := a.DB.AutoMigrate(
 		&model.Version{},
 		&model.User{},
 		&model.UserToken{},
@@ -205,7 +216,7 @@ func Migrate(version uint) error {
 	}
 
 	var initialPassword string
-	err = global.DB.Transaction(func(tx *gorm.DB) error {
+	err = a.DB.Transaction(func(tx *gorm.DB) error {
 		// Serialize data migrations and recheck the version after taking the lock.
 		lockSQL := "UPDATE versions SET id = id WHERE 1 = 0"
 		if tx.Dialector.Name() == "postgres" {
@@ -251,12 +262,12 @@ func Migrate(version uint) error {
 				return err
 			}
 		}
-		if err := service.MigrateSessionTokens(tx, global.Jwt); err != nil {
+		if err := service.MigrateSessionTokens(tx, a.Jwt); err != nil {
 			return fmt.Errorf("迁移会话令牌摘要: %w", err)
 		}
 
 		if previous.Id == 0 {
-			localizer := global.Localizer("")
+			localizer := a.Localizer("")
 			defaultName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "DefaultGroup"})
 			shareName, _ := localizer.LocalizeMessage(&i18n.Message{ID: "ShareGroup"})
 			defaultGroup := &model.Group{Name: defaultName, Type: model.GroupTypeDefault}
@@ -289,7 +300,7 @@ func Migrate(version uint) error {
 		return fmt.Errorf("保存数据库版本和初始数据失败: %w", err)
 	}
 	if initialPassword != "" {
-		global.Logger.Info("Admin Password Is: ", initialPassword)
+		a.Logger.Info("Admin Password Is: ", initialPassword)
 	}
 	return nil
 }

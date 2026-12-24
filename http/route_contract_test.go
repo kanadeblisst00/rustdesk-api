@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/sirupsen/logrus"
 	"github.com/swaggo/swag"
@@ -27,22 +27,20 @@ func TestRouteContracts(t *testing.T) {
 	if err := os.Chdir(".."); err != nil {
 		t.Fatal(err)
 	}
-	original, mode, logger := global.Config, gin.Mode(), global.Logger
-	global.Logger = logrus.New()
-	previousServices := service.AllService
-	service.AllService = service.New(&global.Config, nil, global.Logger, nil, nil)
-	t.Cleanup(func() { service.AllService = previousServices })
+	rt := &app.Runtime{Logger: logrus.New(), Validator: app.NewValidator("en")}
+	rt.Services = service.New(&rt.Config, nil, rt.Logger, nil, nil)
+	mode := gin.Mode()
+	gin.SetMode(gin.TestMode)
 	t.Cleanup(func() {
-		global.Config, global.Logger = original, logger
 		gin.SetMode(mode)
 		if err := os.Chdir(dir); err != nil {
 			t.Error(err)
 		}
 	})
-	global.Config.Gin.Mode = gin.TestMode
-	global.Config.Gin.TrustProxy = ""
+	rt.Config.Gin.Mode = gin.TestMode
+	rt.Config.Gin.TrustProxy = ""
 	resources := t.TempDir()
-	global.Config.Gin.ResourcesPath = resources
+	rt.Config.Gin.ResourcesPath = resources
 	for _, name := range []string{"admin", "web", "web2"} {
 		if err := os.Mkdir(filepath.Join(resources, name), 0700); err != nil {
 			t.Fatal(err)
@@ -80,10 +78,10 @@ func TestRouteContracts(t *testing.T) {
 	param := regexp.MustCompile(`:(\w+)`)
 	for _, flags := range [][2]int{{0, 0}, {0, 1}, {1, 0}, {1, 1}} {
 		enabled, swagger := flags[0], flags[1]
-		global.Config.App.WebClient = enabled
-		global.Config.App.ShowSwagger = swagger
+		rt.Config.App.WebClient = enabled
+		rt.Config.App.ShowSwagger = swagger
 		actual := map[string]bool{}
-		handler := newRouter()
+		handler := newRouter(rt)
 		for _, r := range handler.Routes() {
 			key := r.Method + " " + param.ReplaceAllString(r.Path, "{$1}")
 			actual[key] = true

@@ -2,17 +2,19 @@ package admin
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"strconv"
 )
 
 type AddressBookCollectionRule struct {
+	AddressBookService *service.AddressBookService
+	Validator          *app.Validator
 }
 
 // List 列表
@@ -60,7 +62,7 @@ func (abcr *AddressBookCollectionRule) list(c *gin.Context, scope service.OwnerS
 		return
 	}
 
-	res, err := service.AllService.AddressBookService.ListRules(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, query.CollectionId)
+	res, err := abcr.AddressBookService.ListRules(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize, query.CollectionId)
 	respondList(c, res, err)
 }
 
@@ -78,7 +80,7 @@ func (abcr *AddressBookCollectionRule) list(c *gin.Context, scope service.OwnerS
 func (abcr *AddressBookCollectionRule) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	t := service.AllService.AddressBookService.RuleInfoById(uint(iid))
+	t := abcr.AddressBookService.RuleInfoById(uint(iid))
 	if t.Id > 0 {
 		response.Success(c, t)
 		return
@@ -98,7 +100,7 @@ func (abcr *AddressBookCollectionRule) Detail(c *gin.Context) {
 // @Router /admin/address_book_collection_rule/create [post]
 // @Security token
 func (abcr *AddressBookCollectionRule) Create(c *gin.Context) {
-	mutateRule(c, service.Managed(0), service.AllService.AddressBookService.CreateRule)
+	abcr.mutateRule(c, service.Managed(0), abcr.AddressBookService.CreateRule)
 }
 
 // Create 创建地址簿规则
@@ -113,7 +115,7 @@ func (abcr *AddressBookCollectionRule) Create(c *gin.Context) {
 // @Router /admin/my/address_book_collection_rule/create [post]
 // @Security token
 func (abcr *AddressBookCollectionRule) CreateMine(c *gin.Context) {
-	mutateRule(c, personalScope(c), service.AllService.AddressBookService.CreateRule)
+	abcr.mutateRule(c, personalScope(c), abcr.AddressBookService.CreateRule)
 }
 
 // Update 编辑
@@ -128,7 +130,7 @@ func (abcr *AddressBookCollectionRule) CreateMine(c *gin.Context) {
 // @Router /admin/address_book_collection_rule/update [post]
 // @Security token
 func (abcr *AddressBookCollectionRule) Update(c *gin.Context) {
-	mutateRule(c, service.Managed(0), service.AllService.AddressBookService.UpdateRule)
+	abcr.mutateRule(c, service.Managed(0), abcr.AddressBookService.UpdateRule)
 }
 
 // Update 编辑
@@ -143,7 +145,7 @@ func (abcr *AddressBookCollectionRule) Update(c *gin.Context) {
 // @Router /admin/my/address_book_collection_rule/update [post]
 // @Security token
 func (abcr *AddressBookCollectionRule) UpdateMine(c *gin.Context) {
-	mutateRule(c, personalScope(c), service.AllService.AddressBookService.UpdateRule)
+	abcr.mutateRule(c, personalScope(c), abcr.AddressBookService.UpdateRule)
 }
 
 // Delete 删除
@@ -158,7 +160,7 @@ func (abcr *AddressBookCollectionRule) UpdateMine(c *gin.Context) {
 // @Router /admin/address_book_collection_rule/delete [post]
 // @Security token
 func (abcr *AddressBookCollectionRule) Delete(c *gin.Context) {
-	deleteRule(c, service.Managed(0))
+	abcr.deleteRule(c, service.Managed(0))
 }
 
 // Delete 删除
@@ -173,30 +175,30 @@ func (abcr *AddressBookCollectionRule) Delete(c *gin.Context) {
 // @Router /admin/my/address_book_collection_rule/delete [post]
 // @Security token
 func (abcr *AddressBookCollectionRule) DeleteMine(c *gin.Context) {
-	deleteRule(c, personalScope(c))
+	abcr.deleteRule(c, personalScope(c))
 }
 
-func mutateRule(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.AddressBookCollectionRule) error) {
+func (abcr *AddressBookCollectionRule) mutateRule(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.AddressBookCollectionRule) error) {
 	f := &model.AddressBookCollectionRule{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	if errs := global.Validator.ValidStruct(c, f); len(errs) > 0 {
+	if errs := abcr.Validator.ValidStruct(c, f); len(errs) > 0 {
 		response.Fail(c, 101, errs[0])
 		return
 	}
 	respondBook(c, apply(c.Request.Context(), scope, f))
 }
-func deleteRule(c *gin.Context, scope service.OwnerScope) {
+func (abcr *AddressBookCollectionRule) deleteRule(c *gin.Context, scope service.OwnerScope) {
 	f := &model.AddressBookCollectionRule{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	if errs := global.Validator.ValidVar(c, f.Id, "required,gt=0"); len(errs) > 0 {
+	if errs := abcr.Validator.ValidVar(c, f.Id, "required,gt=0"); len(errs) > 0 {
 		response.Fail(c, 101, errs[0])
 		return
 	}
-	respondBook(c, service.AllService.AddressBookService.DeleteRule(c.Request.Context(), scope, f.Id))
+	respondBook(c, abcr.AddressBookService.DeleteRule(c.Request.Context(), scope, f.Id))
 }

@@ -2,10 +2,12 @@ package response
 
 import (
 	"fmt"
-	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
-	"github.com/nicksnyder/go-i18n/v2/i18n"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
+	"github.com/nicksnyder/go-i18n/v2/i18n"
+	"github.com/sirupsen/logrus"
 )
 
 type Response struct {
@@ -55,47 +57,39 @@ type ServerConfigResponse struct {
 	ApiServer   string `json:"api_server"`
 }
 
-func TranslateMsg(c *gin.Context, messageId string) string {
-	localizer := global.Localizer(c.GetHeader("Accept-Language"))
-	errMsg, err := localizer.LocalizeMessage(&i18n.Message{
-		ID: messageId,
-	})
-	if err != nil {
-		global.Logger.Warn("LocalizeMessage Error: " + err.Error())
-		errMsg = messageId
+// Localize binds only the translation function to this request.
+func Localize(factory app.Localizer, logger *logrus.Logger) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		lang := c.GetHeader("Accept-Language")
+		var localizer *i18n.Localizer
+		c.Set("translate", func(id string, data map[string]any) string {
+			if localizer == nil {
+				localizer = factory(lang)
+			}
+			msg, err := localizer.Localize(&i18n.LocalizeConfig{DefaultMessage: &i18n.Message{ID: id}, TemplateData: data})
+			if err != nil {
+				logger.Warn("LocalizeMessage Error: " + err.Error())
+				return id
+			}
+			return msg
+		})
+		c.Next()
 	}
-	return errMsg
 }
-func TranslateTempMsg(c *gin.Context, messageId string, templateData map[string]interface{}) string {
-	localizer := global.Localizer(c.GetHeader("Accept-Language"))
-	errMsg, err := localizer.Localize(&i18n.LocalizeConfig{
-		DefaultMessage: &i18n.Message{
-			ID: messageId,
-		},
-		TemplateData: templateData,
-	})
-	if err != nil {
-		global.Logger.Warn("LocalizeMessage Error: " + err.Error())
-		errMsg = messageId
-	}
-	return errMsg
+
+func TranslateMsg(c *gin.Context, id string) string {
+	return TranslateTempMsg(c, id, nil)
 }
-func TranslateParamMsg(c *gin.Context, messageId string, params ...string) string {
-	localizer := global.Localizer(c.GetHeader("Accept-Language"))
-	templateData := make(map[string]interface{})
+
+func TranslateTempMsg(c *gin.Context, id string, data map[string]any) string {
+	translate := c.MustGet("translate").(func(string, map[string]any) string)
+	return translate(id, data)
+}
+
+func TranslateParamMsg(c *gin.Context, id string, params ...string) string {
+	data := make(map[string]any, len(params))
 	for i, v := range params {
-		k := fmt.Sprintf("P%d", i)
-		templateData[k] = v
+		data[fmt.Sprintf("P%d", i)] = v
 	}
-	errMsg, err := localizer.Localize(&i18n.LocalizeConfig{
-		DefaultMessage: &i18n.Message{
-			ID: messageId,
-		},
-		TemplateData: templateData,
-	})
-	if err != nil {
-		global.Logger.Warn("LocalizeMessage Error: " + err.Error())
-		errMsg = messageId
-	}
-	return errMsg
+	return TranslateTempMsg(c, id, data)
 }

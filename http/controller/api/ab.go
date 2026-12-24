@@ -2,20 +2,23 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"net/http"
-	"strconv"
-	"strings"
 )
 
 type Ab struct {
+	AddressBookService *service.AddressBookService
+	Config             *config.Config
 }
 
 // Ab
@@ -31,7 +34,7 @@ type Ab struct {
 func (a *Ab) Ab(c *gin.Context) {
 	user := controller.CurrentUser(c)
 
-	peers, tags, err := service.AllService.AddressBookService.DefaultAddressBook(c.Request.Context(), user.Id)
+	peers, tags, err := a.AddressBookService.DefaultAddressBook(c.Request.Context(), user.Id)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
 		return
@@ -89,7 +92,7 @@ func (a *Ab) UpAb(c *gin.Context) {
 	}
 	user := controller.CurrentUser(c)
 
-	err = service.AllService.AddressBookService.SyncDefaultAddressBook(c.Request.Context(), abd.Peers, tc, user.Id)
+	err = a.AddressBookService.SyncDefaultAddressBook(c.Request.Context(), abd.Peers, tc, user.Id)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -110,7 +113,7 @@ func (a *Ab) UpAb(c *gin.Context) {
 // @Router /ab/tags/{guid} [post]
 // @Security BearerAuth
 func (a *Ab) PTags(c *gin.Context) {
-	data, err := service.AllService.AddressBookService.BookTags(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")))
+	data, err := a.AddressBookService.BookTags(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")))
 	if err != nil {
 		bookResult(c, err)
 		return
@@ -138,7 +141,7 @@ func (a *Ab) TagAdd(c *gin.Context) {
 		return
 	}
 
-	err = service.AllService.AddressBookService.AddBookTag(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), t)
+	err = a.AddressBookService.AddBookTag(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), t)
 	bookResult(c, err)
 }
 
@@ -161,7 +164,7 @@ func (a *Ab) TagRename(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	err = service.AllService.AddressBookService.RenameBookTag(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), t.Old, t.New)
+	err = a.AddressBookService.RenameBookTag(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), t.Old, t.New)
 	bookResult(c, err)
 }
 
@@ -183,7 +186,7 @@ func (a *Ab) TagUpdate(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	err = service.AllService.AddressBookService.UpdateBookTag(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), t.Name, t.Color)
+	err = a.AddressBookService.UpdateBookTag(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), t.Name, t.Color)
 	bookResult(c, err)
 }
 
@@ -207,7 +210,7 @@ func (a *Ab) TagDel(c *gin.Context) {
 		return
 	}
 	//fmt.Println(t)
-	err = service.AllService.AddressBookService.DeleteBookTags(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), *t)
+	err = a.AddressBookService.DeleteBookTags(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), *t)
 	bookResult(c, err)
 }
 
@@ -224,7 +227,7 @@ func (a *Ab) TagDel(c *gin.Context) {
 // @Security BearerAuth
 func (a *Ab) Personal(c *gin.Context) {
 	user := controller.CurrentUser(c)
-	if global.Config.Rustdesk.Personal == 1 {
+	if a.Config.Rustdesk.Personal == 1 {
 		guid := a.ComposeGuid(user.GroupId, user.Id, 0)
 		//如果返回了guid，后面的请求会有变化
 		c.JSON(http.StatusOK, gin.H{
@@ -268,7 +271,7 @@ func (a *Ab) Settings(c *gin.Context) {
 // @Router /ab/shared/profiles [post]
 // @Security BearerAuth
 func (a *Ab) SharedProfiles(c *gin.Context) {
-	items, err := service.AllService.AddressBookService.Profiles(c.Request.Context(), controller.CurrentUser(c))
+	items, err := a.AddressBookService.Profiles(c.Request.Context(), controller.CurrentUser(c))
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, service.BookErrorKey(err)))
 		return
@@ -299,7 +302,7 @@ func (a *Ab) ComposeGuid(gid, uid, cid uint) string {
 // @Router /ab/peers [post]
 // @Security BearerAuth
 func (a *Ab) Peers(c *gin.Context) {
-	data, err := service.AllService.AddressBookService.BookPeers(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Query("ab")))
+	data, err := a.AddressBookService.BookPeers(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Query("ab")))
 	if err != nil {
 		bookResult(c, err)
 		return
@@ -328,7 +331,7 @@ func (a *Ab) PeerAdd(c *gin.Context) {
 		return
 	}
 
-	err = service.AllService.AddressBookService.AddBookPeer(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), f.ToAddressBook())
+	err = a.AddressBookService.AddBookPeer(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), f.ToAddressBook())
 	bookResult(c, err)
 }
 
@@ -350,7 +353,7 @@ func (a *Ab) PeerDel(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	err = service.AllService.AddressBookService.DeleteBookPeers(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), *f)
+	err = a.AddressBookService.DeleteBookPeers(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), *f)
 	bookResult(c, err)
 }
 
@@ -373,7 +376,7 @@ func (a *Ab) PeerUpdate(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	err = service.AllService.AddressBookService.UpdateBookPeer(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), service.PeerPatch{ID: f.ID, Alias: f.Alias.Value, Hash: f.Hash.Value, Password: f.Password.Value, Tags: f.Tags})
+	err = a.AddressBookService.UpdateBookPeer(c.Request.Context(), controller.CurrentUser(c), parseBookRef(c.Param("guid")), service.PeerPatch{ID: f.ID, Alias: f.Alias.Value, Hash: f.Hash.Value, Password: f.Password.Value, Tags: f.Tags})
 	bookResult(c, err)
 }
 

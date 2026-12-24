@@ -8,14 +8,16 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/gin-gonic/gin/binding"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	request "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
+	"github.com/sirupsen/logrus"
 )
 
 type Audit struct {
+	AuditService *service.AuditService
+	Logger       *logrus.Logger
 }
 
 // AuditConn
@@ -41,7 +43,7 @@ func (a *Audit) AuditConn(c *gin.Context) {
 
 	switch af.Action {
 	case model.AuditActionNew, model.AuditActionClose, "":
-		respondAudit(c, service.AllService.AuditService.RecordAuditConn(af.ToAuditConn(), af.Nonce, body))
+		a.respondAudit(c, a.AuditService.RecordAuditConn(af.ToAuditConn(), af.Nonce, body))
 	default:
 		response.Error(c, response.TranslateMsg(c, "ParamsError"))
 	}
@@ -68,7 +70,7 @@ func (a *Audit) AuditFile(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	respondAudit(c, service.AllService.AuditService.RecordAuditFile(af, aff.Nonce, body))
+	a.respondAudit(c, a.AuditService.RecordAuditFile(af, aff.Nonce, body))
 }
 
 func bindAudit(c *gin.Context, form any) ([]byte, bool) {
@@ -88,13 +90,13 @@ func bindAudit(c *gin.Context, form any) ([]byte, bool) {
 	return body, true
 }
 
-func respondAudit(c *gin.Context, err error) {
+func (a *Audit) respondAudit(c *gin.Context, err error) {
 	if errors.Is(err, service.ErrAuditNonceConflict) {
 		c.JSON(http.StatusConflict, response.ErrorResponse{Error: service.ErrAuditNonceConflict.Error()})
 		return
 	}
 	if err != nil {
-		global.Logger.WithError(err).Error("Failed to persist RustDesk audit")
+		a.Logger.WithError(err).Error("Failed to persist RustDesk audit")
 		c.JSON(http.StatusInternalServerError, response.ErrorResponse{Error: response.TranslateMsg(c, "SystemError")})
 		return
 	}

@@ -2,17 +2,19 @@ package admin
 
 import (
 	"context"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"strconv"
 )
 
 type AddressBookCollection struct {
+	AddressBookService *service.AddressBookService
+	Validator          *app.Validator
 }
 
 // Detail 地址簿名称
@@ -29,7 +31,7 @@ type AddressBookCollection struct {
 func (abc *AddressBookCollection) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	t := service.AllService.AddressBookService.CollectionInfoById(uint(iid))
+	t := abc.AddressBookService.CollectionInfoById(uint(iid))
 	if t.Id > 0 {
 		response.Success(c, t)
 		return
@@ -50,7 +52,7 @@ func (abc *AddressBookCollection) Detail(c *gin.Context) {
 // @Router /admin/address_book_collection/create [post]
 // @Security token
 func (abc *AddressBookCollection) Create(c *gin.Context) {
-	mutateCollection(c, service.Managed(0), service.AllService.AddressBookService.CreateCollection)
+	abc.mutateCollection(c, service.Managed(0), abc.AddressBookService.CreateCollection)
 }
 
 // Create 创建地址簿名称
@@ -65,7 +67,7 @@ func (abc *AddressBookCollection) Create(c *gin.Context) {
 // @Router /admin/my/address_book_collection/create [post]
 // @Security token
 func (abc *AddressBookCollection) CreateMine(c *gin.Context) {
-	mutateCollection(c, personalScope(c), service.AllService.AddressBookService.CreateCollection)
+	abc.mutateCollection(c, personalScope(c), abc.AddressBookService.CreateCollection)
 }
 
 // List 列表
@@ -108,7 +110,7 @@ func (abc *AddressBookCollection) list(c *gin.Context, scope service.OwnerScope)
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.AddressBookService.ListCollection(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize)
+	res, err := abc.AddressBookService.ListCollection(c.Request.Context(), scope.WithFilter(query.UserId), query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -124,7 +126,7 @@ func (abc *AddressBookCollection) list(c *gin.Context, scope service.OwnerScope)
 // @Router /admin/address_book_collection/update [post]
 // @Security token
 func (abc *AddressBookCollection) Update(c *gin.Context) {
-	mutateCollection(c, service.Managed(0), service.AllService.AddressBookService.UpdateCollection)
+	abc.mutateCollection(c, service.Managed(0), abc.AddressBookService.UpdateCollection)
 }
 
 // Update 编辑
@@ -139,7 +141,7 @@ func (abc *AddressBookCollection) Update(c *gin.Context) {
 // @Router /admin/my/address_book_collection/update [post]
 // @Security token
 func (abc *AddressBookCollection) UpdateMine(c *gin.Context) {
-	mutateCollection(c, personalScope(c), service.AllService.AddressBookService.UpdateCollection)
+	abc.mutateCollection(c, personalScope(c), abc.AddressBookService.UpdateCollection)
 }
 
 // Delete 删除
@@ -154,7 +156,7 @@ func (abc *AddressBookCollection) UpdateMine(c *gin.Context) {
 // @Router /admin/address_book_collection/delete [post]
 // @Security token
 func (abc *AddressBookCollection) Delete(c *gin.Context) {
-	deleteCollection(c, service.Managed(0))
+	abc.deleteCollection(c, service.Managed(0))
 }
 
 // Delete 删除
@@ -169,30 +171,30 @@ func (abc *AddressBookCollection) Delete(c *gin.Context) {
 // @Router /admin/my/address_book_collection/delete [post]
 // @Security token
 func (abc *AddressBookCollection) DeleteMine(c *gin.Context) {
-	deleteCollection(c, personalScope(c))
+	abc.deleteCollection(c, personalScope(c))
 }
 
-func mutateCollection(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.AddressBookCollection) error) {
+func (abc *AddressBookCollection) mutateCollection(c *gin.Context, scope service.OwnerScope, apply func(context.Context, service.OwnerScope, *model.AddressBookCollection) error) {
 	f := &model.AddressBookCollection{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	if errs := global.Validator.ValidStruct(c, f); len(errs) > 0 {
+	if errs := abc.Validator.ValidStruct(c, f); len(errs) > 0 {
 		response.Fail(c, 101, errs[0])
 		return
 	}
 	respondBook(c, apply(c.Request.Context(), scope, f))
 }
-func deleteCollection(c *gin.Context, scope service.OwnerScope) {
+func (abc *AddressBookCollection) deleteCollection(c *gin.Context, scope service.OwnerScope) {
 	f := &model.AddressBookCollection{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	if errs := global.Validator.ValidVar(c, f.Id, "required,gt=0"); len(errs) > 0 {
+	if errs := abc.Validator.ValidVar(c, f.Id, "required,gt=0"); len(errs) > 0 {
 		response.Fail(c, 101, errs[0])
 		return
 	}
-	respondBook(c, service.AllService.AddressBookService.DeleteCollection(c.Request.Context(), scope, f.Id))
+	respondBook(c, abc.AddressBookService.DeleteCollection(c.Request.Context(), scope, f.Id))
 }

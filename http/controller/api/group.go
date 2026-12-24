@@ -1,6 +1,8 @@
 package api
 
 import (
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	apiReq "github.com/lejianwen/rustdesk-api/v2/http/request/api"
@@ -8,10 +10,12 @@ import (
 	apiResp "github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"net/http"
 )
 
 type Group struct {
+	GroupService *service.GroupService
+	UserService  *service.UserService
+	PeerService  *service.PeerService
 }
 
 // Users 用户列表
@@ -36,14 +40,14 @@ func (g *Group) Users(c *gin.Context) {
 		return
 	}
 	u := controller.CurrentUser(c)
-	gr := service.AllService.GroupService.InfoById(u.GroupId)
+	gr := g.GroupService.InfoById(u.GroupId)
 	userList := &model.UserList{}
 	if !*u.IsAdmin && gr.Type != model.GroupTypeShare {
 		//仅能获取到自己
 		userList.Users = append(userList.Users, u)
 		userList.Total = 1
 	} else {
-		userList, err = service.AllService.UserService.List(c.Request.Context(), q.Page, q.PageSize, service.UserFilter{GroupID: &u.GroupId})
+		userList, err = g.UserService.List(c.Request.Context(), q.Page, q.PageSize, service.UserFilter{GroupID: &u.GroupId})
 		if err != nil {
 			response.Error(c, response.TranslateMsg(c, "OperationFailed"))
 			return
@@ -84,13 +88,13 @@ func (g *Group) Peers(c *gin.Context) {
 		response.Error(c, err.Error())
 		return
 	}
-	gr := service.AllService.GroupService.InfoById(u.GroupId)
+	gr := g.GroupService.InfoById(u.GroupId)
 	users := make([]*model.User, 0, 1)
 	if !*u.IsAdmin && gr.Type != model.GroupTypeShare {
 		//仅能获取到自己
 		users = append(users, u)
 	} else {
-		users = service.AllService.UserService.ListIdAndNameByGroupId(u.GroupId)
+		users = g.UserService.ListIdAndNameByGroupId(u.GroupId)
 	}
 
 	namesById := make(map[uint]string, len(users))
@@ -100,7 +104,7 @@ func (g *Group) Peers(c *gin.Context) {
 		userIds = append(userIds, user.Id)
 	}
 	dGroupNameById := make(map[uint]string)
-	allGroup, err := service.AllService.GroupService.DeviceGroupList(c.Request.Context(), 1, 999)
+	allGroup, err := g.GroupService.DeviceGroupList(c.Request.Context(), 1, 999)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
 		return
@@ -108,7 +112,7 @@ func (g *Group) Peers(c *gin.Context) {
 	for _, group := range allGroup.DeviceGroups {
 		dGroupNameById[group.Id] = group.Name
 	}
-	peerList, queryErr := service.AllService.PeerService.ListByUserIds(c.Request.Context(), userIds, q.Page, q.PageSize)
+	peerList, queryErr := g.PeerService.ListByUserIds(c.Request.Context(), userIds, q.Page, q.PageSize)
 	if queryErr != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
 		return
@@ -150,11 +154,11 @@ func (g *Group) Peers(c *gin.Context) {
 // @Security BearerAuth
 func (g *Group) Device(c *gin.Context) {
 	u := controller.CurrentUser(c)
-	if !service.AllService.UserService.IsAdmin(u) {
+	if !g.UserService.IsAdmin(u) {
 		response.Error(c, "Permission denied")
 		return
 	}
-	allGroup, err := service.AllService.GroupService.DeviceGroupList(c.Request.Context(), 1, 999)
+	allGroup, err := g.GroupService.DeviceGroupList(c.Request.Context(), 1, 999)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
 		return

@@ -1,20 +1,26 @@
 package admin
 
 import (
+	"strconv"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	adResp "github.com/lejianwen/rustdesk-api/v2/http/response/admin"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
-
-	"strconv"
 )
 
 type User struct {
+	UserService  *service.UserService
+	Validator    *app.Validator
+	OauthService *service.OauthService
+	GroupService *service.GroupService
+	Config       *config.Config
 }
 
 // Detail 管理员
@@ -31,7 +37,7 @@ type User struct {
 func (ct *User) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	u := service.AllService.UserService.InfoById(uint(iid))
+	u := ct.UserService.InfoById(uint(iid))
 	if u.Id > 0 {
 		response.Success(c, u)
 		return
@@ -57,13 +63,13 @@ func (ct *User) Create(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := f.ToUser()
-	err := service.AllService.UserService.Create(u)
+	err := ct.UserService.Create(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -90,7 +96,7 @@ func (ct *User) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.UserService.List(c.Request.Context(), query.Page, query.PageSize, service.UserFilter{Username: query.Username})
+	res, err := ct.UserService.List(c.Request.Context(), query.Page, query.PageSize, service.UserFilter{Username: query.Username})
 	respondList(c, res, err)
 }
 
@@ -115,13 +121,13 @@ func (ct *User) Update(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := f.ToUser()
-	err := service.AllService.UserService.Update(u)
+	err := ct.UserService.Update(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -147,14 +153,14 @@ func (ct *User) Delete(c *gin.Context) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	u := service.AllService.UserService.InfoById(f.Id)
+	u := ct.UserService.InfoById(f.Id)
 	if u.Id > 0 {
-		err := service.AllService.UserService.Delete(u)
+		err := ct.UserService.Delete(u)
 		if err == nil {
 			response.Success(c, nil)
 			return
@@ -182,17 +188,17 @@ func (ct *User) UpdatePassword(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	u := service.AllService.UserService.InfoById(f.Id)
+	u := ct.UserService.InfoById(f.Id)
 	if u.Id == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
 	}
-	err := service.AllService.UserService.ChangePassword(u, f.Password)
+	err := ct.UserService.ChangePassword(u, f.Password)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -214,7 +220,7 @@ func (ct *User) Current(c *gin.Context) {
 	u := controller.CurrentUser(c)
 	token, _ := c.Get("token")
 	t := token.(string)
-	responseLoginSuccess(c, u, t)
+	responseLoginSuccess(c, ct.UserService, u, t)
 }
 
 // ChangeCurPwd 修改当前用户密码
@@ -235,21 +241,21 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 		return
 	}
 
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := controller.CurrentUser(c)
 	// Verify the old password only when the account already has one set
-	if !service.AllService.UserService.IsPasswordEmptyByUser(u) {
+	if !ct.UserService.IsPasswordEmptyByUser(u) {
 		ok, _, err := utils.VerifyPassword(u.Password, f.OldPassword)
 		if err != nil || !ok {
 			response.Fail(c, 101, response.TranslateMsg(c, "OldPasswordError"))
 			return
 		}
 	}
-	err := service.AllService.UserService.ChangePassword(u, f.NewPassword)
+	err := ct.UserService.ChangePassword(u, f.NewPassword)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -269,13 +275,13 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 // @Security token
 func (ct *User) MyOauth(c *gin.Context) {
 	u := controller.CurrentUser(c)
-	oal, err := service.AllService.OauthService.List(c.Request.Context(), 1, 100)
+	oal, err := ct.OauthService.List(c.Request.Context(), 1, 100)
 	if err != nil {
 		respondList(c, nil, err)
 		return
 	}
 	bound := make(map[string]bool)
-	for _, binding := range service.AllService.UserService.UserThirdsByUserId(u.Id) {
+	for _, binding := range ct.UserService.UserThirdsByUserId(u.Id) {
 		bound[binding.Op] = true
 	}
 	var res []*adResp.UserOauthItem
@@ -297,13 +303,13 @@ func (ct *User) MyOauth(c *gin.Context) {
 // @Success 200 {object} response.Response
 // @Router /admin/user/groupUsers [post]
 func (ct *User) GroupUsers(c *gin.Context) {
-	users := service.AllService.UserService
+	users := ct.UserService
 	current := controller.CurrentUser(c)
 	var groupID *uint
 	if !users.IsAdmin(current) {
 		groupID = &current.GroupId
 	}
-	groups, err := service.AllService.GroupService.List(c.Request.Context(), 1, 999, groupID)
+	groups, err := ct.GroupService.List(c.Request.Context(), 1, 999, groupID)
 	if err != nil {
 		response.Fail(c, 500, response.TranslateMsg(c, "SystemError"))
 		return
@@ -331,7 +337,7 @@ func (ct *User) GroupUsers(c *gin.Context) {
 // @Success 200 {object} response.Response
 // @Router /admin/user/register [post]
 func (ct *User) Register(c *gin.Context) {
-	if !global.Config.App.Register || global.Config.App.DisablePwdLogin {
+	if !ct.Config.App.Register || ct.Config.App.DisablePwdLogin {
 		response.Fail(c, 101, response.TranslateMsg(c, "RegisterClosed"))
 		return
 	}
@@ -340,7 +346,7 @@ func (ct *User) Register(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
@@ -349,13 +355,13 @@ func (ct *User) Register(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	regStatus := model.StatusCode(global.Config.App.RegisterStatus)
+	regStatus := model.StatusCode(ct.Config.App.RegisterStatus)
 	// 注册状态可能未配置，默认启用
 	if regStatus != model.COMMON_STATUS_DISABLED && regStatus != model.COMMON_STATUS_ENABLE {
 		regStatus = model.COMMON_STATUS_ENABLE
 	}
 
-	u := service.AllService.UserService.Register(f.Username, f.Email, f.Password, regStatus)
+	u := ct.UserService.Register(f.Username, f.Email, f.Password, regStatus)
 	if u == nil || u.Id == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed"))
 		return
@@ -366,7 +372,7 @@ func (ct *User) Register(c *gin.Context) {
 		return
 	}
 	// 注册成功后自动登录
-	ut := service.AllService.UserService.Issue(c.Request.Context(), u, &model.LoginLog{
+	ut := ct.UserService.Issue(c.Request.Context(), u, &model.LoginLog{
 		UserId: u.Id,
 		Client: model.LoginLogClientWebAdmin,
 		Uuid:   "",
@@ -377,5 +383,5 @@ func (ct *User) Register(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "SystemError"))
 		return
 	}
-	responseLoginSuccess(c, u, ut.Token)
+	responseLoginSuccess(c, ct.UserService, u, ut.Token)
 }

@@ -1,19 +1,24 @@
 package admin
 
 import (
-	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	adminReq "github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type Oauth struct {
+	OauthService *service.OauthService
+	Config       *config.Config
+	UserService  *service.UserService
+	Validator    *app.Validator
 }
 
 // Info
@@ -31,9 +36,9 @@ func (o *Oauth) Info(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	v := service.AllService.OauthService.GetOauthCache(code)
+	v := o.OauthService.GetOauthCache(code)
 	if v == nil || v.Action != service.OauthActionTypeLogin || v.UserId != 0 ||
-		(v.Op == model.OauthTypeWebauth && !global.Config.App.WebSso) ||
+		(v.Op == model.OauthTypeWebauth && !o.Config.App.WebSso) ||
 		(v.Op != model.OauthTypeWebauth && v.OpenId == "") {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
@@ -69,19 +74,19 @@ func (o *Oauth) ToBind(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	utr := service.AllService.UserService.UserThirdInfo(u.Id, f.Op)
+	utr := o.UserService.UserThirdInfo(u.Id, f.Op)
 	if utr.Id > 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "OauthHasBindOtherUser"))
 		return
 	}
 
-	err, state, verifier, nonce, url := service.AllService.OauthService.BeginAuth(f.Op)
+	err, state, verifier, nonce, url := o.OauthService.BeginAuth(f.Op)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, err.Error()))
 		return
 	}
 
-	service.AllService.OauthService.SetOauthCache(state, &service.OauthCacheItem{
+	o.OauthService.SetOauthCache(state, &service.OauthCacheItem{
 		Action:   service.OauthActionTypeBind,
 		Op:       f.Op,
 		UserId:   u.Id,
@@ -115,13 +120,13 @@ func (o *Oauth) Confirm(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	v, unlock := service.AllService.OauthService.LockOauthCache(j.Code)
+	v, unlock := o.OauthService.LockOauthCache(j.Code)
 	if v == nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OauthExpired"))
 		return
 	}
 	defer unlock()
-	if !global.Config.App.WebSso || v.Op != model.OauthTypeWebauth ||
+	if !o.Config.App.WebSso || v.Op != model.OauthTypeWebauth ||
 		v.Action != service.OauthActionTypeLogin || v.UserId != 0 {
 		response.Fail(c, 403, response.TranslateMsg(c, "NoAccess"))
 		return
@@ -149,7 +154,7 @@ func (o *Oauth) BindConfirm(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	oauthService := service.AllService.OauthService
+	oauthService := o.OauthService
 	oauthCache, unlock := oauthService.LockOauthCache(j.Code)
 	if oauthCache == nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OauthExpired"))
@@ -189,12 +194,12 @@ func (o *Oauth) Unbind(c *gin.Context) {
 		return
 	}
 	u := controller.CurrentUser(c)
-	utr := service.AllService.UserService.UserThirdInfo(u.Id, f.Op)
+	utr := o.UserService.UserThirdInfo(u.Id, f.Op)
 	if utr.Id == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
 	}
-	err = service.AllService.OauthService.UnBindOauthUser(u.Id, f.Op)
+	err = o.OauthService.UnBindOauthUser(u.Id, f.Op)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -216,7 +221,7 @@ func (o *Oauth) Unbind(c *gin.Context) {
 func (o *Oauth) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	u := service.AllService.OauthService.InfoById(uint(iid))
+	u := o.OauthService.InfoById(uint(iid))
 	if u.Id > 0 {
 		response.Success(c, u)
 		return
@@ -242,7 +247,7 @@ func (o *Oauth) Create(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := o.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
@@ -253,12 +258,12 @@ func (o *Oauth) Create(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	ex := service.AllService.OauthService.InfoByOp(u.Op)
+	ex := o.OauthService.InfoByOp(u.Op)
 	if ex.Id > 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemExists"))
 		return
 	}
-	err = service.AllService.OauthService.Create(u)
+	err = o.OauthService.Create(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -284,7 +289,7 @@ func (o *Oauth) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.OauthService.List(c.Request.Context(), query.Page, query.PageSize)
+	res, err := o.OauthService.List(c.Request.Context(), query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -309,13 +314,13 @@ func (o *Oauth) Update(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := o.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := f.ToOauth()
-	err := service.AllService.OauthService.Update(u)
+	err := o.OauthService.Update(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -341,14 +346,14 @@ func (o *Oauth) Delete(c *gin.Context) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := o.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	u := service.AllService.OauthService.InfoById(f.Id)
+	u := o.OauthService.InfoById(f.Id)
 	if u.Id > 0 {
-		err := service.AllService.OauthService.Delete(u)
+		err := o.OauthService.Delete(u)
 		if err == nil {
 			response.Success(c, nil)
 			return

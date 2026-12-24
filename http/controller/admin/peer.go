@@ -1,15 +1,18 @@
 package admin
 
 import (
+	"strconv"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"strconv"
 )
 
 type Peer struct {
+	PeerService *service.PeerService
+	Validator   *app.Validator
 }
 
 // Detail 设备
@@ -26,7 +29,7 @@ type Peer struct {
 func (ct *Peer) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	u := service.AllService.PeerService.InfoByRowId(uint(iid))
+	u := ct.PeerService.InfoByRowId(uint(iid))
 	if u.RowId > 0 {
 		response.Success(c, u)
 		return
@@ -52,13 +55,13 @@ func (ct *Peer) Create(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	p := f.ToPeer()
-	err := service.AllService.PeerService.Create(p)
+	err := ct.PeerService.Create(p)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -112,7 +115,7 @@ func (ct *Peer) list(c *gin.Context, scope service.OwnerScope) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.PeerService.List(c.Request.Context(), scope, query.Page, query.PageSize, service.PeerFilter{ID: query.Id, Hostname: query.Hostname, UUIDs: query.Uuids, Username: query.Username, IP: query.Ip, Alias: query.Alias, TimeAgo: query.TimeAgo})
+	res, err := ct.PeerService.List(c.Request.Context(), scope, query.Page, query.PageSize, service.PeerFilter{ID: query.Id, Hostname: query.Hostname, UUIDs: query.Uuids, Username: query.Username, IP: query.Ip, Alias: query.Alias, TimeAgo: query.TimeAgo})
 	respondList(c, res, err)
 }
 
@@ -137,13 +140,13 @@ func (ct *Peer) Update(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := f.ToPeer()
-	err := service.AllService.PeerService.Update(u)
+	err := ct.PeerService.Update(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -169,14 +172,14 @@ func (ct *Peer) Delete(c *gin.Context) {
 		return
 	}
 	id := f.RowId
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	u := service.AllService.PeerService.InfoByRowId(f.RowId)
+	u := ct.PeerService.InfoByRowId(f.RowId)
 	if u.RowId > 0 {
-		err := service.AllService.PeerService.Delete(u)
+		err := ct.PeerService.Delete(u)
 		if err == nil {
 			response.Success(c, nil)
 			return
@@ -208,7 +211,7 @@ func (ct *Peer) BatchDelete(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	err := service.AllService.PeerService.BatchDelete(f.RowIds)
+	err := ct.PeerService.BatchDelete(f.RowIds)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -234,6 +237,6 @@ func (ct *Peer) SimpleData(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	res, err := service.AllService.PeerService.SimpleData(c.Request.Context(), f.Ids)
+	res, err := ct.PeerService.SimpleData(c.Request.Context(), f.Ids)
 	respondList(c, res, err)
 }

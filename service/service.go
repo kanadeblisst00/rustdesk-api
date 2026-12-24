@@ -26,9 +26,6 @@ type Service struct {
 	AppService         *AppService
 }
 
-// AllService is the HTTP application's composition root during migration.
-var AllService *Service
-
 type sessionStore struct {
 	db     *gorm.DB
 	signer *jwt.Jwt

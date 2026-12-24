@@ -8,9 +8,9 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
-func BackendUserAuth() gin.HandlerFunc {
+func BackendUserAuth(users *service.UserService) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if err := authenticate(c, service.AllService.UserService, c.GetHeader("api-token")); err != nil {
+		if err := authenticate(c, users, c.GetHeader("api-token")); err != nil {
 			if errors.Is(err, service.ErrDisabledUser) {
 				unauthorized(c)
 				return

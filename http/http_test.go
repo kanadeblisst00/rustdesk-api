@@ -18,7 +18,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/config"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
 	"github.com/lejianwen/rustdesk-api/v2/model"
@@ -30,6 +30,9 @@ import (
 )
 
 func TestAuthenticationRoutes(t *testing.T) {
+	mode := gin.Mode()
+	gin.SetMode(gin.TestMode)
+	t.Cleanup(func() { gin.SetMode(mode) })
 	originalDir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
@@ -58,26 +61,27 @@ func TestAuthenticationRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	config.Init(&global.Config, config.DefaultConfig)
-	global.Config.Gin.Mode = gin.TestMode
-	global.Config.Gin.TrustProxy = ""
-	global.Config.App.WebSso = true
-	global.Config.App.WebClient = 1
-	global.Config.App.AuditAllowedSources = "192.0.2.0/24,2001:db8::5"
-	global.Logger = logrus.New()
-	global.Logger.SetOutput(io.Discard)
-	global.InitI18n()
-	global.ApiInitValidator()
-	global.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{
-		CaptchaThreshold: global.Config.App.CaptchaThreshold,
-		BanThreshold:     global.Config.App.BanThreshold,
+	rt := &app.Runtime{}
+	config.Init(&rt.Config, config.DefaultConfig)
+	rt.Config.Gin.Mode = gin.TestMode
+	rt.Config.Gin.TrustProxy = ""
+	rt.Config.App.WebSso = true
+	rt.Config.App.WebClient = 1
+	rt.Config.App.AuditAllowedSources = "192.0.2.0/24,2001:db8::5"
+	rt.Logger = logrus.New()
+	rt.Logger.SetOutput(io.Discard)
+	rt.Localizer = app.NewLocalizer(rt.Config.Gin.ResourcesPath, rt.Config.Lang)
+	rt.Validator = app.NewValidator(rt.Config.Lang)
+	rt.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{
+		CaptchaThreshold: rt.Config.App.CaptchaThreshold,
+		BanThreshold:     rt.Config.App.BanThreshold,
 	})
-	if global.Config.App.BanThreshold != 10 {
-		t.Fatalf("default ban threshold = %d, want 10", global.Config.App.BanThreshold)
+	if rt.Config.App.BanThreshold != 10 {
+		t.Fatalf("default ban threshold = %d, want 10", rt.Config.App.BanThreshold)
 	}
-	global.Jwt = jwt.NewJwt("", time.Hour)
-	service.AllService = service.New(&global.Config, db, global.Logger, global.Jwt, lock.NewLocal())
-	handler := newRouter()
+	signer := jwt.NewJwt("", time.Hour)
+	rt.Services = service.New(&rt.Config, db, rt.Logger, signer, lock.NewLocal())
+	handler := newRouter(rt)
 
 	password, err := utils.EncryptPassword("test-password")
 	if err != nil {
@@ -142,11 +146,11 @@ func TestAuthenticationRoutes(t *testing.T) {
 				t.Errorf("logout code = %d, want 0", logout.Code)
 			}
 		})
-		resourcesPath, webClient := global.Config.Gin.ResourcesPath, global.Config.App.WebClient
-		global.Config.Gin.ResourcesPath = t.TempDir()
+		resourcesPath, webClient := rt.Config.Gin.ResourcesPath, rt.Config.App.WebClient
+		rt.Config.Gin.ResourcesPath = t.TempDir()
 		t.Cleanup(func() {
-			global.Config.Gin.ResourcesPath = resourcesPath
-			global.Config.App.WebClient = webClient
+			rt.Config.Gin.ResourcesPath = resourcesPath
+			rt.Config.App.WebClient = webClient
 		})
 
 		check := func(enabled int, path string) {
@@ -173,7 +177,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 		}
 
 		check(1, "/webclient/")
-		v2 := filepath.Join(global.Config.Gin.ResourcesPath, "web2")
+		v2 := filepath.Join(rt.Config.Gin.ResourcesPath, "web2")
 		if err := os.Mkdir(v2, 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -181,7 +185,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(1, "/webclient2/")
-		global.Config.App.WebClient = 0
+		rt.Config.App.WebClient = 0
 		check(0, "")
 	})
 
@@ -216,7 +220,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 			if bytes.Contains(res.Data.List, []byte(token)) {
 				t.Fatal("session list exposed a bearer credential")
 			}
-			auth, err := service.AllService.UserService.Authenticate(context.Background(), token)
+			auth, err := rt.Services.UserService.Authenticate(context.Background(), token)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -312,7 +316,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 
 	t.Run("invalid JSON and validation failures count once across both clients", func(t *testing.T) {
 		const ip = "192.0.2.247"
-		for i := 1; i <= global.Config.App.BanThreshold; i++ {
+		for i := 1; i <= rt.Config.App.BanThreshold; i++ {
 			path, body := "/api/admin/login", "{"
 			if i%2 == 0 {
 				path, body = "/api/login", "{}"
@@ -321,8 +325,8 @@ func TestAuthenticationRoutes(t *testing.T) {
 			if res.Code != 101 && res.Error == "" {
 				t.Fatalf("attempt %d succeeded", i)
 			}
-			banned, _ := global.LoginLimiter.CheckSecurityStatus(ip)
-			if banned != (i == global.Config.App.BanThreshold) {
+			banned, _ := rt.LoginLimiter.CheckSecurityStatus(ip)
+			if banned != (i == rt.Config.App.BanThreshold) {
 				t.Fatalf("ban status on failure %d = %v", i, banned)
 			}
 		}
@@ -330,7 +334,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 	t.Run("shared password failure budget ignores spoofed proxy headers", func(t *testing.T) {
 		const ip = "192.0.2.2"
 		var token string
-		for i := 0; i < global.Config.App.BanThreshold; i++ {
+		for i := 0; i < rt.Config.App.BanThreshold; i++ {
 			if i == 2 {
 				token = login(t, "/api/admin/login", "member", ip)
 			}
@@ -360,7 +364,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 	t.Run("optional auth never renews and protected requests reject disabled users", func(t *testing.T) {
 		const ip = "192.0.2.250"
 		token := login(t, "/api/login", "member", ip)
-		users := service.AllService.UserService
+		users := rt.Services.UserService
 		auth, err := users.Authenticate(context.Background(), token)
 		if err != nil {
 			t.Fatal(err)
@@ -411,7 +415,7 @@ func TestAuthenticationRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, res := request(t, "GET", "/api/admin/user/current", "", token, "192.0.2.4", "")
-		auth, err := service.AllService.UserService.Authenticate(context.Background(), token)
+		auth, err := rt.Services.UserService.Authenticate(context.Background(), token)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -422,9 +426,9 @@ func TestAuthenticationRoutes(t *testing.T) {
 	})
 
 	t.Run("JWT sessions have independent revocation", func(t *testing.T) {
-		previousJWT := *global.Jwt
-		*global.Jwt = *jwt.NewJwt("test-key", time.Hour)
-		t.Cleanup(func() { *global.Jwt = previousJWT })
+		previousJWT := *signer
+		*signer = *jwt.NewJwt("test-key", time.Hour)
+		t.Cleanup(func() { *signer = previousJWT })
 
 		const ip = "192.0.2.5"
 		webToken := login(t, "/api/admin/login", "admin", ip)
@@ -432,10 +436,10 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if webToken == clientToken {
 			t.Fatal("two logins of the same account received the same JWT")
 		}
-		if userID, err := global.Jwt.ParseToken(clientToken); err != nil || userID != admin.Id {
+		if userID, err := signer.ParseToken(clientToken); err != nil || userID != admin.Id {
 			t.Fatalf("client token has user %d, error %v", userID, err)
 		}
-		auth, err := service.AllService.UserService.Authenticate(context.Background(), clientToken)
+		auth, err := rt.Services.UserService.Authenticate(context.Background(), clientToken)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -449,17 +453,17 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || active.Code != 0 {
 			t.Fatalf("logout, revoked and active JWT codes = %d, %d, %d", logout.Code, revoked.Code, active.Code)
 		}
-		*global.Jwt = *jwt.NewJwt("replacement-test-key", time.Hour)
+		*signer = *jwt.NewJwt("replacement-test-key", time.Hour)
 		_, rotated := request(t, "GET", "/api/admin/user/current", "", clientToken, ip, "")
 		if rotated.Code != stdhttp.StatusForbidden {
 			t.Fatal("previous signing key still authorized the session")
 		}
 	})
 	t.Run("additional security boundaries", func(t *testing.T) {
-		testSecurityReview(t, db, handler, admin, user)
+		testSecurityReview(t, rt, db, handler, admin, user)
 	})
-	t.Run("address book protocol", func(t *testing.T) { testBookHTTP(t, db, handler); testAdminBookScopes(t, db, handler) })
+	t.Run("address book protocol", func(t *testing.T) { testBookHTTP(t, rt, db, handler); testAdminBookScopes(t, rt, db, handler) })
 	t.Run("reporting retries and device identity", func(t *testing.T) {
-		testReportingRoutes(t, db, handler)
+		testReportingRoutes(t, rt, db, handler)
 	})
 }

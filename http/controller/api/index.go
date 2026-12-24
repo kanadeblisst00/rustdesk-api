@@ -1,16 +1,20 @@
 package api
 
 import (
+	"net/http"
+	"time"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	requstform "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"net/http"
-	"time"
+	"github.com/sirupsen/logrus"
 )
 
 type Index struct {
+	PeerService *service.PeerService
+	Logger      *logrus.Logger
+	AppService  *service.AppService
 }
 
 // Index 首页
@@ -49,13 +53,13 @@ func (i *Index) Heartbeat(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{})
 		return
 	}
-	peers := service.AllService.PeerService
+	peers := i.PeerService
 	peer := peers.FindById(info.Id)
 	if peer.RowId != 0 && peer.Id == info.Id && peer.Uuid == info.Uuid {
 		now := time.Now().Unix()
 		if now-peer.LastOnlineTime >= 30 {
 			if err := peers.TouchReportedPeer(peer, c.ClientIP(), now); err != nil {
-				global.Logger.WithError(err).Warn("Failed to update device heartbeat")
+				i.Logger.WithError(err).Warn("Failed to update device heartbeat")
 			}
 		}
 	}
@@ -73,7 +77,7 @@ func (i *Index) Heartbeat(c *gin.Context) {
 // @Router /version [get]
 func (i *Index) Version(c *gin.Context) {
 	//读取resources/version文件
-	v := service.AllService.AppService.GetAppVersion()
+	v := i.AppService.GetAppVersion()
 	response.Success(
 		c,
 		v,

@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	apiReq "github.com/lejianwen/rustdesk-api/v2/http/request/api"
@@ -15,7 +15,9 @@ import (
 )
 
 type Login struct {
-	Password controller.PasswordLogin
+	Config       *config.Config
+	OauthService *service.OauthService
+	Password     controller.PasswordLogin
 }
 
 // Login 登录
@@ -31,7 +33,7 @@ type Login struct {
 // @Security token
 func (ct *Login) Login(c *gin.Context) {
 
-	if global.Config.App.DisablePwdLogin {
+	if ct.Config.App.DisablePwdLogin {
 		response.Fail(c, 101, response.TranslateMsg(c, "PwdLoginDisabled"))
 		return
 	}
@@ -61,7 +63,7 @@ func (ct *Login) Login(c *gin.Context) {
 		response.Fail(c, code, response.TranslateMsg(c, err.Error()))
 		return
 	}
-	responseLoginSuccess(c, login.User, login.Session.Token)
+	responseLoginSuccess(c, ct.Password.Users, login.User, login.Session.Token)
 }
 
 // Captcha 登录验证码
@@ -71,7 +73,7 @@ func (ct *Login) Login(c *gin.Context) {
 // @Success 200 {object} response.Response "需要验证码时 data.captcha 包含 id 和 b64，未要求验证码或被限制时 code 为 101"
 // @Router /admin/captcha [get]
 func (ct *Login) Captcha(c *gin.Context) {
-	loginLimiter := global.LoginLimiter
+	loginLimiter := ct.Password.Limiter
 	clientIp := c.ClientIP()
 	banned, needCaptcha := loginLimiter.CheckSecurityStatus(clientIp)
 	if banned {
@@ -111,8 +113,8 @@ func (ct *Login) Captcha(c *gin.Context) {
 // @Router /admin/logout [post]
 func (ct *Login) Logout(c *gin.Context) {
 	u := controller.CurrentUser(c)
-	if err := service.AllService.UserService.Revoke(u, c.GetString("token")); err != nil {
-		global.Logger.WithError(err).Error("Failed to revoke admin session")
+	if err := ct.Password.Users.Revoke(u, c.GetString("token")); err != nil {
+		ct.Password.Logger.WithError(err).Error("Failed to revoke admin session")
 		response.Fail(c, 500, response.TranslateMsg(c, "OperationFailed"))
 		return
 	}
@@ -128,20 +130,20 @@ func (ct *Login) Logout(c *gin.Context) {
 // @Success 200 {object} response.Response "data 包含 ops、register、need_captcha、disable_pwd 和 auto_oidc，登录受限时 code 为 101"
 // @Router /admin/login-options [get]
 func (ct *Login) LoginOptions(c *gin.Context) {
-	loginLimiter := global.LoginLimiter
+	loginLimiter := ct.Password.Limiter
 	clientIp := c.ClientIP()
 	banned, needCaptcha := loginLimiter.CheckSecurityStatus(clientIp)
 	if banned {
 		response.Fail(c, 101, response.TranslateMsg(c, "LoginBanned"))
 		return
 	}
-	ops := service.AllService.OauthService.GetOauthProviders()
+	ops := ct.OauthService.GetOauthProviders()
 	response.Success(c, gin.H{
 		"ops":          ops,
-		"register":     global.Config.App.Register && !global.Config.App.DisablePwdLogin,
+		"register":     ct.Config.App.Register && !ct.Config.App.DisablePwdLogin,
 		"need_captcha": needCaptcha,
-		"disable_pwd":  global.Config.App.DisablePwdLogin,
-		"auto_oidc":    global.Config.App.DisablePwdLogin && len(ops) == 1,
+		"disable_pwd":  ct.Config.App.DisablePwdLogin,
+		"auto_oidc":    ct.Config.App.DisablePwdLogin && len(ops) == 1,
 	})
 }
 
@@ -159,7 +161,7 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	challenge, err := service.AllService.OauthService.BeginLogin(service.LoginDevice{
+	challenge, err := ct.OauthService.BeginLogin(service.LoginDevice{
 		WebAdmin: true, Op: f.Op, Id: f.Id, Uuid: f.Uuid, DeviceOs: f.DeviceInfo.Os, DeviceType: model.LoginLogClientWebAdmin,
 	})
 	if err != nil {
@@ -179,18 +181,18 @@ func (ct *Login) OidcAuth(c *gin.Context) {
 // @Failure 500 {object} response.Response
 // @Router /admin/oidc/auth-query [get]
 func (ct *Login) OidcAuthQuery(c *gin.Context) {
-	result, ok := controller.PollLogin(c, service.AllService.UserService, true)
+	result, ok := controller.PollLogin(c, ct.Password.Users, true)
 	if !ok {
 		return
 	}
-	responseLoginSuccess(c, result.User, result.Session.Token)
+	responseLoginSuccess(c, ct.Password.Users, result.User, result.Session.Token)
 }
 
-func responseLoginSuccess(c *gin.Context, u *model.User, token string) {
+func responseLoginSuccess(c *gin.Context, users *service.UserService, u *model.User, token string) {
 	c.Header("Cache-Control", "no-store")
 	lp := &adResp.LoginPayload{}
 	lp.FromUser(u)
 	lp.Token = token
-	lp.RouteNames = service.AllService.UserService.RouteNames(u)
+	lp.RouteNames = users.RouteNames(u)
 	response.Success(c, lp)
 }

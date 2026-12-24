@@ -1,15 +1,18 @@
 package admin
 
 import (
+	"strconv"
+
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"strconv"
 )
 
 type DeviceGroup struct {
+	GroupService *service.GroupService
+	Validator    *app.Validator
 }
 
 // Detail 设备群组
@@ -26,7 +29,7 @@ type DeviceGroup struct {
 func (ct *DeviceGroup) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
-	u := service.AllService.GroupService.DeviceGroupInfoById(uint(iid))
+	u := ct.GroupService.DeviceGroupInfoById(uint(iid))
 	if u.Id > 0 {
 		response.Success(c, u)
 		return
@@ -52,13 +55,13 @@ func (ct *DeviceGroup) Create(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := f.ToDeviceGroup()
-	err := service.AllService.GroupService.DeviceGroupCreate(u)
+	err := ct.GroupService.DeviceGroupCreate(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -84,7 +87,7 @@ func (ct *DeviceGroup) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.GroupService.DeviceGroupList(c.Request.Context(), query.Page, query.PageSize)
+	res, err := ct.GroupService.DeviceGroupList(c.Request.Context(), query.Page, query.PageSize)
 	respondList(c, res, err)
 }
 
@@ -109,13 +112,13 @@ func (ct *DeviceGroup) Update(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	errList := global.Validator.ValidStruct(c, f)
+	errList := ct.Validator.ValidStruct(c, f)
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
 	u := f.ToDeviceGroup()
-	err := service.AllService.GroupService.DeviceGroupUpdate(u)
+	err := ct.GroupService.DeviceGroupUpdate(u)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -141,14 +144,14 @@ func (ct *DeviceGroup) Delete(c *gin.Context) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := ct.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	u := service.AllService.GroupService.DeviceGroupInfoById(f.Id)
+	u := ct.GroupService.DeviceGroupInfoById(f.Id)
 	if u.Id > 0 {
-		err := service.AllService.GroupService.DeviceGroupDelete(u)
+		err := ct.GroupService.DeviceGroupDelete(u)
 		if err == nil {
 			response.Success(c, nil)
 			return

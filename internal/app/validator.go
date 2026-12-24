@@ -1,6 +1,8 @@
-package global
+package app
 
 import (
+	"reflect"
+
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/locales/en"
 	"github.com/go-playground/locales/es"
@@ -18,10 +20,9 @@ import (
 	ru_translations "github.com/go-playground/validator/v10/translations/ru"
 	zh_translations "github.com/go-playground/validator/v10/translations/zh"
 	zh_tw_translations "github.com/go-playground/validator/v10/translations/zh_tw"
-	"reflect"
 )
 
-func ApiInitValidator() {
+func NewValidator(defaultLang string) *Validator {
 	validate := validator.New()
 
 	// 定义不同的语言翻译
@@ -80,81 +81,51 @@ func ApiInitValidator() {
 		}
 		return label
 	})
-	Validator.Validate = validate
-	Validator.UT = uni // 存储 Universal Translator
-	Validator.VTrans = zhTrans
-
-	Validator.ValidStruct = func(ctx *gin.Context, i interface{}) []string {
-		err := Validator.Validate.Struct(i)
-		lang := ctx.GetHeader("Accept-Language")
-		if lang == "" {
-			lang = Config.Lang
-		}
-		trans := getTranslatorForLang(lang)
-		errList := make([]string, 0, 10)
-		if err != nil {
-			if _, ok := err.(*validator.InvalidValidationError); ok {
-				errList = append(errList, err.Error())
-				return errList
-			}
-			for _, err2 := range err.(validator.ValidationErrors) {
-				errList = append(errList, err2.Translate(trans))
-			}
-		}
-		return errList
-	}
-	Validator.ValidVar = func(ctx *gin.Context, field interface{}, tag string) []string {
-		err := Validator.Validate.Var(field, tag)
-		lang := ctx.GetHeader("Accept-Language")
-		if lang == "" {
-			lang = Config.Lang
-		}
-		trans := getTranslatorForLang(lang)
-		errList := make([]string, 0, 10)
-		if err != nil {
-			if _, ok := err.(*validator.InvalidValidationError); ok {
-				errList = append(errList, err.Error())
-				return errList
-			}
-			for _, err2 := range err.(validator.ValidationErrors) {
-				errList = append(errList, err2.Translate(trans))
-			}
-		}
-		return errList
-	}
+	return &Validator{validate: validate, translations: uni, defaultLang: defaultLang}
 }
-func getTranslatorForLang(lang string) ut.Translator {
-	switch lang {
-	case "zh_CN":
-		fallthrough
-	case "zh-CN":
-		fallthrough
-	case "zh":
-		trans, _ := Validator.UT.GetTranslator("zh_Hans_CN")
-		return trans
-	case "zh_TW":
-		fallthrough
-	case "zh-TW":
-		fallthrough
-	case "zh-tw":
-		trans, _ := Validator.UT.GetTranslator("zh_Hant")
-		return trans
-	case "ko":
-		trans, _ := Validator.UT.GetTranslator("ko")
-		return trans
-	case "ru":
-		trans, _ := Validator.UT.GetTranslator("ru")
-		return trans
-	case "es":
-		trans, _ := Validator.UT.GetTranslator("es")
-		return trans
-	case "fr":
-		trans, _ := Validator.UT.GetTranslator("fr")
-		return trans
-	case "en":
-		fallthrough
-	default:
-		trans, _ := Validator.UT.GetTranslator("en")
-		return trans
+
+type Validator struct {
+	validate     *validator.Validate
+	translations *ut.UniversalTranslator
+	defaultLang  string
+}
+
+func (v *Validator) ValidStruct(c *gin.Context, value any) []string {
+	return v.messages(c, v.validate.Struct(value))
+}
+func (v *Validator) ValidVar(c *gin.Context, value any, tag string) []string {
+	return v.messages(c, v.validate.Var(value, tag))
+}
+func (v *Validator) messages(c *gin.Context, err error) []string {
+	if err == nil {
+		return nil
 	}
+	fields, ok := err.(validator.ValidationErrors)
+	if !ok {
+		return []string{err.Error()}
+	}
+	lang := c.GetHeader("Accept-Language")
+	if lang == "" {
+		lang = v.defaultLang
+	}
+	translator := v.translator(lang)
+	messages := make([]string, 0, len(fields))
+	for _, field := range fields {
+		messages = append(messages, field.Translate(translator))
+	}
+	return messages
+}
+
+func (v *Validator) translator(lang string) ut.Translator {
+	switch lang {
+	case "zh_CN", "zh-CN", "zh":
+		lang = "zh_Hans_CN"
+	case "zh_TW", "zh-TW", "zh-tw":
+		lang = "zh_Hant"
+	case "ko", "ru", "es", "fr":
+	default:
+		lang = "en"
+	}
+	trans, _ := v.translations.GetTranslator(lang)
+	return trans
 }

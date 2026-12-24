@@ -1,20 +1,23 @@
 package api
 
 import (
-	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	apiResp "github.com/lejianwen/rustdesk-api/v2/http/response/api"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
 
 type Oauth struct {
+	OauthService *service.OauthService
+	UserService  *service.UserService
+	Localizer    app.Localizer
 }
 
 // OidcAuth
@@ -33,7 +36,7 @@ func (o *Oauth) OidcAuth(c *gin.Context) {
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	challenge, err := service.AllService.OauthService.BeginLogin(service.LoginDevice{
+	challenge, err := o.OauthService.BeginLogin(service.LoginDevice{
 		WebAdmin: false, Op: f.Op, Id: f.Id, Uuid: f.Uuid, DeviceOs: f.DeviceInfo.Os, DeviceType: f.DeviceInfo.Type, DeviceName: f.DeviceInfo.Name,
 	})
 	if err != nil {
@@ -53,7 +56,7 @@ func (o *Oauth) OidcAuth(c *gin.Context) {
 // @Failure 500 {object} response.ErrorResponse
 // @Router /oidc/auth-query [get]
 func (o *Oauth) OidcAuthQuery(c *gin.Context) {
-	result, ok := controller.PollLogin(c, service.AllService.UserService, false)
+	result, ok := controller.PollLogin(c, o.UserService, false)
 	if !ok {
 		return
 	}
@@ -81,7 +84,7 @@ func (o *Oauth) OauthCallback(c *gin.Context) {
 		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": "ParamIsEmpty", "sub_message": "state"})
 		return
 	}
-	outcome, err := service.AllService.UserService.CompleteCallback(state, c.Query("code"))
+	outcome, err := o.UserService.CompleteCallback(state, c.Query("code"))
 	if err != nil {
 		c.HTML(http.StatusOK, "oauth_fail.html", gin.H{"message": err.Error()})
 		return
@@ -117,7 +120,7 @@ func (o *Oauth) Message(c *gin.Context) {
 	if err := c.ShouldBindQuery(mp); err != nil {
 		return
 	}
-	localizer := global.Localizer(mp.Lang)
+	localizer := o.Localizer(mp.Lang)
 	res := ""
 	if mp.Title != "" {
 		title, err := localizer.LocalizeMessage(&i18n.Message{

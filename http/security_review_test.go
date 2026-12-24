@@ -13,15 +13,16 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
 )
 
-func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, member model.User) {
+func testSecurityReview(t *testing.T, rt *app.Runtime, db *gorm.DB, router *gin.Engine, admin, member model.User) {
 	t.Helper()
-	adminToken := service.AllService.UserService.Issue(context.Background(), &admin, &model.LoginLog{UserId: admin.Id}).Token
-	memberToken := service.AllService.UserService.Issue(context.Background(), &member, &model.LoginLog{UserId: member.Id}).Token
+	adminToken := rt.Services.UserService.Issue(context.Background(), &admin, &model.LoginLog{UserId: admin.Id}).Token
+	memberToken := rt.Services.UserService.Issue(context.Background(), &member, &model.LoginLog{UserId: member.Id}).Token
 
 	call := func(method, path, body, token, ip, forwarded string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -50,7 +51,7 @@ func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, me
 	t.Run("OAuth codes are scoped and only redeemable once", func(t *testing.T) {
 		const ip = "192.0.2.20"
 		const identity = "&id=device-a&uuid=uuid-a"
-		oauth := service.AllService.OauthService
+		oauth := rt.Services.OauthService
 		oauth.SetOauthCache("bind-code", &service.OauthCacheItem{
 			Action: service.OauthActionTypeBind, Op: "github", UserId: admin.Id,
 		}, 300)
@@ -103,7 +104,7 @@ func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, me
 			res := decode(t, rec)
 			if res.AccessToken != "" {
 				granted++
-				auth, err := service.AllService.UserService.Authenticate(context.Background(), res.AccessToken)
+				auth, err := rt.Services.UserService.Authenticate(context.Background(), res.AccessToken)
 				if err != nil || auth.User.Id != member.Id {
 					t.Fatal("issued token belongs to the wrong user")
 				}
@@ -143,7 +144,7 @@ func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, me
 			t.Fatal(err)
 		}
 		identity := &model.OauthUser{OpenId: "provider-user", Username: "new-user", Email: "admin@example.test"}
-		users := service.AllService.UserService
+		users := rt.Services.UserService
 		if err, user := users.RegisterByOauth(identity, "github"); !errors.Is(err, service.ErrOauthAccountLinkRequired) || user != nil {
 			t.Fatalf("same-email registration returned user=%v, err=%v", user != nil, err)
 		}
@@ -151,7 +152,7 @@ func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, me
 			t.Fatal("same-email OAuth identity was bound automatically")
 		}
 
-		oauth := service.AllService.OauthService
+		oauth := rt.Services.OauthService
 		oauth.SetOauthCache("verified-identity", &service.OauthCacheItem{
 			Action: service.OauthActionTypeLogin, Op: "github", OpenId: identity.OpenId,
 			Verifier: "server-only-verifier", Nonce: "server-only-nonce",

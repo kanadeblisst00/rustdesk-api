@@ -8,11 +8,11 @@ import (
 )
 
 // AdminPrivilege ...
-func AdminPrivilege() gin.HandlerFunc {
+func AdminPrivilege(users *service.UserService) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		u := controller.CurrentUser(c)
 
-		if !service.AllService.UserService.IsAdmin(u) {
+		if !users.IsAdmin(u) {
 			response.Fail(c, 403, response.TranslateMsg(c, "NoAccess"))
 			c.Abort()
 			return

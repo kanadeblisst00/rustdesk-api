@@ -2,14 +2,16 @@ package admin
 
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
+	"github.com/lejianwen/rustdesk-api/v2/internal/app"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
 type Audit struct {
+	AuditService *service.AuditService
+	Validator    *app.Validator
 }
 
 // ConnList 列表
@@ -32,7 +34,7 @@ func (a *Audit) ConnList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.AuditService.AuditConnList(c.Request.Context(), query.Page, query.PageSize, service.AuditFilter{PeerID: query.PeerId, FromPeer: query.FromPeer})
+	res, err := a.AuditService.AuditConnList(c.Request.Context(), query.Page, query.PageSize, service.AuditFilter{PeerID: query.PeerId, FromPeer: query.FromPeer})
 	respondList(c, res, err)
 }
 
@@ -54,14 +56,14 @@ func (a *Audit) ConnDelete(c *gin.Context) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := a.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	l := service.AllService.AuditService.ConnInfoById(f.Id)
+	l := a.AuditService.ConnInfoById(f.Id)
 	if l.Id > 0 {
-		err := service.AllService.AuditService.DeleteAuditConn(l)
+		err := a.AuditService.DeleteAuditConn(l)
 		if err == nil {
 			response.Success(c, nil)
 			return
@@ -94,7 +96,7 @@ func (a *Audit) BatchConnDelete(c *gin.Context) {
 		return
 	}
 
-	err := service.AllService.AuditService.BatchDeleteAuditConn(f.Ids)
+	err := a.AuditService.BatchDeleteAuditConn(f.Ids)
 	if err == nil {
 		response.Success(c, nil)
 		return
@@ -123,7 +125,7 @@ func (a *Audit) FileList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res, err := service.AllService.AuditService.AuditFileList(c.Request.Context(), query.Page, query.PageSize, service.AuditFilter{PeerID: query.PeerId, FromPeer: query.FromPeer})
+	res, err := a.AuditService.AuditFileList(c.Request.Context(), query.Page, query.PageSize, service.AuditFilter{PeerID: query.PeerId, FromPeer: query.FromPeer})
 	respondList(c, res, err)
 }
 
@@ -145,14 +147,14 @@ func (a *Audit) FileDelete(c *gin.Context) {
 		return
 	}
 	id := f.Id
-	errList := global.Validator.ValidVar(c, id, "required,gt=0")
+	errList := a.Validator.ValidVar(c, id, "required,gt=0")
 	if len(errList) > 0 {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	l := service.AllService.AuditService.FileInfoById(f.Id)
+	l := a.AuditService.FileInfoById(f.Id)
 	if l.Id > 0 {
-		err := service.AllService.AuditService.DeleteAuditFile(l)
+		err := a.AuditService.DeleteAuditFile(l)
 		if err == nil {
 			response.Success(c, nil)
 			return
@@ -185,7 +187,7 @@ func (a *Audit) BatchFileDelete(c *gin.Context) {
 		return
 	}
 
-	err := service.AllService.AuditService.BatchDeleteAuditFile(f.Ids)
+	err := a.AuditService.BatchDeleteAuditFile(f.Ids)
 	if err == nil {
 		response.Success(c, nil)
 		return
