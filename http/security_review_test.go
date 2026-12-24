@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,8 +20,8 @@ import (
 
 func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, member model.User) {
 	t.Helper()
-	adminToken := service.AllService.UserService.Login(&admin, &model.LoginLog{UserId: admin.Id}).Token
-	memberToken := service.AllService.UserService.Login(&member, &model.LoginLog{UserId: member.Id}).Token
+	adminToken := service.AllService.UserService.Issue(context.Background(), &admin, &model.LoginLog{UserId: admin.Id}).Token
+	memberToken := service.AllService.UserService.Issue(context.Background(), &member, &model.LoginLog{UserId: member.Id}).Token
 
 	call := func(method, path, body, token, ip, forwarded string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(body))

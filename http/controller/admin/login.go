@@ -1,7 +1,7 @@
 package admin
 
 import (
-	"fmt"
+	"errors"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
@@ -15,6 +15,7 @@ import (
 )
 
 type Login struct {
+	Password controller.PasswordLogin
 }
 
 // Login 登录
@@ -29,77 +30,38 @@ type Login struct {
 // @Router /admin/login [post]
 // @Security token
 func (ct *Login) Login(c *gin.Context) {
+
 	if global.Config.App.DisablePwdLogin {
 		response.Fail(c, 101, response.TranslateMsg(c, "PwdLoginDisabled"))
 		return
 	}
 
-	// 检查登录限制
-	loginLimiter := global.LoginLimiter
-	clientIp := c.ClientIP()
-	_, needCaptcha := loginLimiter.CheckSecurityStatus(clientIp)
-
-	f := &admin.Login{}
-	err := c.ShouldBindJSON(f)
-	if err != nil {
-		loginLimiter.RecordFailedAttempt(clientIp)
-		global.Logger.Warn(fmt.Sprintf("Login Fail: %s %s %s", "ParamsError", c.RemoteIP(), clientIp))
-		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
+	ip := c.ClientIP()
+	_, needCaptcha := ct.Password.Limiter.CheckSecurityStatus(ip)
+	var f admin.Login
+	if msg := ct.Password.Bind(c, &f); msg != "" {
+		response.Fail(c, 101, msg)
 		return
 	}
-
-	errList := global.Validator.ValidStruct(c, f)
-	if len(errList) > 0 {
-		loginLimiter.RecordFailedAttempt(clientIp)
-		global.Logger.Warn(fmt.Sprintf("Login Fail: %s %s %s", "ParamsError", c.RemoteIP(), clientIp))
-		response.Fail(c, 101, errList[0])
+	if needCaptcha && (f.CaptchaId == "" || f.Captcha == "" || !ct.Password.Limiter.VerifyCaptcha(f.CaptchaId, f.Captcha)) {
+		response.Fail(c, 101, response.TranslateMsg(c, "CaptchaError"))
 		return
 	}
-
-	// 检查是否需要验证码
-	if needCaptcha {
-		if f.CaptchaId == "" || f.Captcha == "" || !loginLimiter.VerifyCaptcha(f.CaptchaId, f.Captcha) {
-			response.Fail(c, 101, response.TranslateMsg(c, "CaptchaError"))
-			return
-		}
-	}
-
-	u := service.AllService.UserService.InfoByUsernamePassword(f.Username, f.Password)
-
-	if u.Id == 0 {
-		global.Logger.Warn(fmt.Sprintf("Login Fail: %s %s %s", "UsernameOrPasswordError", c.RemoteIP(), clientIp))
-		loginLimiter.RecordFailedAttempt(clientIp)
-		if _, needCaptcha = loginLimiter.CheckSecurityStatus(clientIp); needCaptcha {
-			response.Fail(c, 110, response.TranslateMsg(c, "UsernameOrPasswordError"))
-		} else {
-			response.Fail(c, 101, response.TranslateMsg(c, "UsernameOrPasswordError"))
-		}
-		return
-	}
-
-	if !service.AllService.UserService.CheckUserEnable(u) {
-		if needCaptcha {
-			response.Fail(c, 110, response.TranslateMsg(c, "UserDisabled"))
-			return
-		}
-		response.Fail(c, 101, response.TranslateMsg(c, "UserDisabled"))
-		return
-	}
-
-	ut := service.AllService.UserService.Login(u, &model.LoginLog{
-		UserId:   u.Id,
-		Client:   model.LoginLogClientWebAdmin,
-		Uuid:     "", //must be empty
-		Ip:       clientIp,
-		Type:     model.LoginLogTypeAccount,
-		Platform: f.Platform,
+	login, err := ct.Password.SignIn(c, service.PasswordAttempt{
+		Username: f.Username, Password: f.Password, Log: model.LoginLog{Client: model.LoginLogClientWebAdmin, Platform: f.Platform},
 	})
-
-	if ut == nil {
-		response.Fail(c, 101, response.TranslateMsg(c, "SystemError"))
+	if err != nil {
+		code := 101
+		if errors.Is(err, service.ErrInvalidCredentials) {
+			_, needCaptcha = ct.Password.Limiter.CheckSecurityStatus(ip)
+		}
+		if needCaptcha && (errors.Is(err, service.ErrInvalidCredentials) || errors.Is(err, service.ErrDisabledUser)) {
+			code = 110
+		}
+		response.Fail(c, code, response.TranslateMsg(c, err.Error()))
 		return
 	}
-	responseLoginSuccess(c, u, ut.Token)
+	responseLoginSuccess(c, login.User, login.Session.Token)
 }
 
 // Captcha 登录验证码

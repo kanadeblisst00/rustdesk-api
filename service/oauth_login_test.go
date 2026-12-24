@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestOAuthLoginTransitions(t *testing.T) {
 	if _, err := users.applyIdentity("login", identity); err == nil {
 		t.Fatal("accepted duplicate callback")
 	}
-	if res, err := users.PollLogin(LoginPoll{Code: "login"}); err != nil || res.Session != nil || res.User != nil {
+	if res, err := users.PollLogin(context.Background(), LoginPoll{Code: "login"}); err != nil || res.Session != nil || res.User != nil {
 		t.Fatalf("expected pending login: %v", err)
 	}
 	oauth.SetOauthCache("bind", &OauthCacheItem{Action: OauthActionTypeBind, Op: "github", UserId: user.Id}, 300)
@@ -56,10 +57,10 @@ func TestOAuthLoginTransitions(t *testing.T) {
 		t.Fatalf("admin: %v %v", outcome, err)
 	}
 	poll := LoginPoll{Code: "admin", WebAdmin: true}
-	if _, err := users.PollLogin(poll); !errors.Is(err, ErrSessionIssue) {
+	if _, err := users.PollLogin(context.Background(), poll); !errors.Is(err, ErrSessionIssue) {
 		t.Fatalf("missing login logs: %v", err)
 	}
-	if _, err := users.PollLogin(poll); !errors.Is(err, ErrLoginExpired) {
+	if _, err := users.PollLogin(context.Background(), poll); !errors.Is(err, ErrLoginExpired) {
 		t.Fatalf("replay after failure: %v", err)
 	}
 	var count int64

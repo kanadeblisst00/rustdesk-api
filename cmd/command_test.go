@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -62,7 +63,7 @@ func TestCommandInitialization(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := service.AllService.UserService.InfoByUsernamePassword("admin", args[len(args)-1]); got.Id != 1 {
+		if got := service.AllService.UserService.InfoByUsernamePassword(context.Background(), "admin", args[len(args)-1]); got.Id != 1 {
 			t.Fatalf("%s did not update the administrator", args[0])
 		}
 		if err := db.Close(); err != nil {

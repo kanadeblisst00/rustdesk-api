@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -21,7 +22,7 @@ func testBookHTTP(t *testing.T, db *gorm.DB, handler http.Handler) {
 	if err := db.Create(user).Error; err != nil {
 		t.Fatal(err)
 	}
-	token := service.AllService.UserService.Login(user, &model.LoginLog{UserId: user.Id})
+	token := service.AllService.UserService.Issue(context.Background(), user, &model.LoginLog{UserId: user.Id})
 	if token == nil {
 		t.Fatal("book session")
 	}
@@ -76,7 +77,7 @@ func testAdminBookScopes(t *testing.T, db *gorm.DB, handler http.Handler) {
 		t.Fatal(err)
 	}
 	authenticate := func(user *model.User) string {
-		session := service.AllService.UserService.Login(user, &model.LoginLog{UserId: user.Id})
+		session := service.AllService.UserService.Issue(context.Background(), user, &model.LoginLog{UserId: user.Id})
 		if session == nil {
 			t.Fatal("missing session")
 		}

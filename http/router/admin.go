@@ -4,8 +4,10 @@ import (
 	"github.com/gin-gonic/gin"
 	_ "github.com/lejianwen/rustdesk-api/v2/docs/admin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/controller/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/middleware"
+	"github.com/lejianwen/rustdesk-api/v2/service"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 )
@@ -25,7 +27,7 @@ func Init(g *gin.Engine) {
 	ConfigBind(adg)
 
 	adg.Use(middleware.BackendUserAuth())
-	adg.POST("/logout", (&admin.Login{}).Logout)
+	adg.POST("/logout", (&admin.Login{Password: passwordLogin()}).Logout)
 	UserBind(adg)
 	GroupBind(adg)
 	TagBind(adg)
@@ -56,7 +58,7 @@ func RustdeskCmdBind(adg *gin.RouterGroup) {
 	rg.POST("/cmdCreate", cont.CmdCreate)
 }
 func LoginBind(rg *gin.RouterGroup) {
-	cont := &admin.Login{}
+	cont := &admin.Login{Password: passwordLogin()}
 	rg.POST("/login", middleware.Limiter(), cont.Login)
 	rg.GET("/captcha", cont.Captcha)
 	rg.GET("/login-options", cont.LoginOptions)
@@ -300,4 +302,8 @@ func ShareRecordBind(rg *gin.RouterGroup) {
 		aR.POST("/batchDelete", cont.BatchDelete)
 	}
 
+}
+
+func passwordLogin() controller.PasswordLogin {
+	return controller.PasswordLogin{Users: service.AllService.UserService, Logger: global.Logger, Limiter: global.LoginLimiter, Validate: global.Validator.ValidStruct}
 }

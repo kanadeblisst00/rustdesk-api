@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"io"
 	"path/filepath"
 	"sync"
@@ -50,7 +51,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 	login := func(t *testing.T, user *model.User, id, uuid string) *model.UserToken {
 		t.Helper()
 		entry := &model.LoginLog{UserId: user.Id, DeviceId: id, Uuid: uuid}
-		token := users.Login(user, entry)
+		token := users.Issue(context.Background(), user, entry)
 		if token == nil {
 			t.Fatal("login did not issue a session")
 		}
@@ -184,7 +185,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		if err := users.UpdatePassword(first, "previous-password"); err != nil {
 			t.Fatal(err)
 		}
-		old := users.InfoByUsernamePassword(first.Username, "previous-password")
+		old := users.InfoByUsernamePassword(context.Background(), first.Username, "previous-password")
 		if old.Id != first.Id {
 			t.Fatal("old password did not authenticate")
 		}
@@ -213,7 +214,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		if user, _ := users.InfoByAccessToken(session.Token); user.Id != 0 {
 			t.Fatal("successful rotation left the old session active")
 		}
-		if token := users.Login(old, &model.LoginLog{UserId: old.Id}); token != nil {
+		if token := users.Issue(context.Background(), old, &model.LoginLog{UserId: old.Id}); token != nil {
 			t.Fatal("stale authentication issued a fresh session after rotation")
 		}
 		if err := users.UpdatePassword(old, "stale-reset"); err == nil {
@@ -223,7 +224,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		if err := users.Update(old); err != nil {
 			t.Fatal(err)
 		}
-		if got := users.InfoByUsernamePassword(first.Username, "next-password"); got.Id != first.Id || got.Nickname != old.Nickname {
+		if got := users.InfoByUsernamePassword(context.Background(), first.Username, "next-password"); got.Id != first.Id || got.Nickname != old.Nickname {
 			t.Fatal("profile update restored stale credentials or failed to update profile")
 		}
 	})
@@ -242,13 +243,13 @@ func TestDeviceSessionOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = db.Exec("DROP TRIGGER IF EXISTS rotate_legacy").Error })
-		if user := users.InfoByUsernamePassword(legacy.Username, "legacy-secret"); user.Id != legacy.Id || user.Password != legacy.Password {
+		if user := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret"); user.Id != legacy.Id || user.Password != legacy.Password {
 			t.Fatal("failed compare-and-update returned an unsaved hash")
 		}
 		if err := db.Exec("DROP TRIGGER rotate_legacy").Error; err != nil {
 			t.Fatal(err)
 		}
-		upgraded := users.InfoByUsernamePassword(legacy.Username, "legacy-secret")
+		upgraded := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret")
 		if upgraded.Id != legacy.Id || upgraded.Password == legacy.Password ||
 			users.InfoById(legacy.Id).Password != upgraded.Password {
 			t.Fatal("normal rehash did not persist the returned hash")
@@ -256,7 +257,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		if err := db.Model(legacy).Update("password", newHash).Error; err != nil {
 			t.Fatal(err)
 		}
-		if user := users.InfoByUsernamePassword(legacy.Username, "legacy-secret"); user.Id != 0 {
+		if user := users.InfoByUsernamePassword(context.Background(), legacy.Username, "legacy-secret"); user.Id != 0 {
 			t.Fatal("retired legacy password still authenticates")
 		}
 	})

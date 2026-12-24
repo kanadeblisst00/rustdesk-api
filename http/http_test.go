@@ -305,6 +305,23 @@ func TestAuthenticationRoutes(t *testing.T) {
 		}
 	})
 
+	t.Run("invalid JSON and validation failures count once across both clients", func(t *testing.T) {
+		const ip = "192.0.2.247"
+		for i := 1; i <= global.Config.App.BanThreshold; i++ {
+			path, body := "/api/admin/login", "{"
+			if i%2 == 0 {
+				path, body = "/api/login", "{}"
+			}
+			_, res := request(t, "POST", path, body, "", ip, "")
+			if res.Code != 101 && res.Error == "" {
+				t.Fatalf("attempt %d succeeded", i)
+			}
+			banned, _ := global.LoginLimiter.CheckSecurityStatus(ip)
+			if banned != (i == global.Config.App.BanThreshold) {
+				t.Fatalf("ban status on failure %d = %v", i, banned)
+			}
+		}
+	})
 	t.Run("shared password failure budget ignores spoofed proxy headers", func(t *testing.T) {
 		const ip = "192.0.2.2"
 		var token string

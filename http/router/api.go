@@ -31,7 +31,7 @@ func ApiInit(g *gin.Engine) {
 	}
 
 	{
-		l := &api.Login{}
+		l := &api.Login{Password: passwordLogin()}
 		// 如果返回oidc则可以通过oidc登录
 		frg.GET("/login-options", l.LoginOptions)
 		frg.POST("/login", l.Login)
@@ -78,7 +78,7 @@ func ApiInit(g *gin.Engine) {
 		frg.POST("/currentUser", u.Info)
 	}
 	{
-		l := &api.Login{}
+		l := &api.Login{Password: passwordLogin()}
 		frg.POST("/logout", l.Logout)
 	}
 	{

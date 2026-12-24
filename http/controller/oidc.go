@@ -18,7 +18,7 @@ func PollLogin(c *gin.Context, users *service.UserService, admin bool) (service.
 		response.Error(c, response.TranslateMsg(c, "ParamsError")+": "+err.Error())
 		return service.PollResult{}, false
 	}
-	result, err := users.PollLogin(service.LoginPoll{Code: q.Code, WebAdmin: admin, Id: q.Id, Uuid: q.Uuid, IP: c.ClientIP()})
+	result, err := users.PollLogin(c.Request.Context(), service.LoginPoll{Code: q.Code, WebAdmin: admin, Id: q.Id, Uuid: q.Uuid, IP: c.ClientIP()})
 	if err != nil {
 		key := "SystemError"
 		switch {

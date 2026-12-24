@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -142,7 +143,7 @@ func TestLDAPPasswordLogin(t *testing.T) {
 				cfg.Ldap.User.AllowGroup = allowGroup
 			}
 			users := New(cfg, db, log, nil, nil).UserService
-			got := users.InfoByUsernamePassword(user.Username, tc.password)
+			got := users.InfoByUsernamePassword(context.Background(), user.Username, tc.password)
 			if (got.Id == user.Id) != tc.want {
 				t.Fatalf("login returned account ID %d, want success = %v", got.Id, tc.want)
 			}

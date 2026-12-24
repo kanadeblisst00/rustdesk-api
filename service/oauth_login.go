@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"errors"
 
 	"github.com/lejianwen/rustdesk-api/v2/model"
@@ -47,7 +48,7 @@ var (
 	ErrSessionIssue       = errors.New("SystemError")
 )
 
-func (us *UserService) PollLogin(q LoginPoll) (PollResult, error) {
+func (us *UserService) PollLogin(ctx context.Context, q LoginPoll) (PollResult, error) {
 	v, unlock := us.oauth.LockOauthCache(q.Code)
 	if v == nil {
 		return PollResult{}, ErrLoginExpired
@@ -67,7 +68,7 @@ func (us *UserService) PollLogin(q LoginPoll) (PollResult, error) {
 	if u.Id == 0 || !us.CheckUserEnable(u) {
 		return PollResult{}, ErrAccountUnavailable
 	}
-	session := us.Login(u, &model.LoginLog{UserId: u.Id, Client: v.DeviceType, DeviceId: v.Id, Uuid: v.Uuid, Ip: q.IP, Type: model.LoginLogTypeOauth, Platform: v.DeviceOs})
+	session := us.Issue(ctx, u, &model.LoginLog{UserId: u.Id, Client: v.DeviceType, DeviceId: v.Id, Uuid: v.Uuid, Ip: q.IP, Type: model.LoginLogTypeOauth, Platform: v.DeviceOs})
 	if session == nil {
 		return PollResult{}, ErrSessionIssue
 	}

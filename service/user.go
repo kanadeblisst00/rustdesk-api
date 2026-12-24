@@ -46,52 +46,6 @@ func (us *accountStore) InfoByUsername(un string) *model.User {
 	return u
 }
 
-// InfoByUsernamePassword 根据用户名密码取用户信息
-func (us *UserService) InfoByUsernamePassword(username, password string) *model.User {
-	if us.cfg.Ldap.Enable {
-		u, err := us.ldap.Authenticate(username, password)
-		if err == nil {
-			return u
-		}
-		if !errors.Is(err, ErrLdapUserNotFound) {
-			us.logger.WithError(err).Warn("LDAP authentication failed")
-			return &model.User{}
-		}
-	}
-	u := &model.User{}
-	us.db.Where("username = ?", username).First(u)
-	if u.Id == 0 {
-		return u
-	}
-	// A case-insensitive database collation can match a different spelling.
-	// Check that stored username too before treating the account as local-only.
-	if us.cfg.Ldap.Enable && username != u.Username {
-		_, err := us.ldap.GetUserInfoByUsernameLdap(u.Username)
-		if !errors.Is(err, ErrLdapUserNotFound) {
-			return &model.User{}
-		}
-	}
-	ok, newHash, err := utils.VerifyPassword(u.Password, password)
-	if err != nil || !ok {
-		return &model.User{}
-	}
-	if newHash != "" {
-		// A concurrent reset must not be overwritten by a legacy hash upgrade.
-		result := us.db.Model(&model.User{}).Where("id = ? AND password = ?", u.Id, u.Password).
-			Update("password", newHash)
-		if result.Error == nil && result.RowsAffected == 1 {
-			u.Password = newHash
-		} else if result.Error == nil {
-			current := us.InfoById(u.Id)
-			if valid, _, err := utils.VerifyPassword(current.Password, password); current.Id == 0 || err != nil || !valid {
-				return &model.User{}
-			}
-			return current
-		}
-	}
-	return u
-}
-
 // InfoByAccesstoken 根据accesstoken取用户信息
 func (us *UserService) InfoByAccessToken(token string) (*model.User, *model.UserToken) {
 	u := &model.User{}
@@ -135,8 +89,8 @@ func lockSessionUser(tx *gorm.DB, id uint) (*model.User, error) {
 	return &current, nil
 }
 
-// Login 登录
-func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserToken {
+// Issue persists the session, login record and device ownership atomically.
+func (us *UserService) Issue(ctx context.Context, u *model.User, llog *model.LoginLog) *model.UserToken {
 	token := us.GenerateToken(u)
 	if token == "" {
 		us.logger.Error("Failed to generate user session token")
@@ -154,7 +108,8 @@ func (us *UserService) Login(u *model.User, llog *model.LoginLog) *model.UserTok
 		us.logger.Error("Failed to initialize user session credentials")
 		return nil
 	}
-	if err := us.db.Transaction(func(tx *gorm.DB) error {
+	llog.UserId = u.Id
+	if err := us.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		current, err := lockSessionUser(tx, u.Id)
 		if err != nil {
 			return err

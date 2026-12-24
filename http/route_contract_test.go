@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/sirupsen/logrus"
 	"github.com/swaggo/swag"
 )
@@ -28,6 +29,9 @@ func TestRouteContracts(t *testing.T) {
 	}
 	original, mode, logger := global.Config, gin.Mode(), global.Logger
 	global.Logger = logrus.New()
+	previousServices := service.AllService
+	service.AllService = service.New(&global.Config, nil, global.Logger, nil, nil)
+	t.Cleanup(func() { service.AllService = previousServices })
 	t.Cleanup(func() {
 		global.Config, global.Logger = original, logger
 		gin.SetMode(mode)
