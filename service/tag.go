@@ -8,11 +8,6 @@ import (
 type TagService struct {
 }
 
-func (s *TagService) Info(id uint) *model.Tag {
-	p := &model.Tag{}
-	DB.Where("id = ?", id).First(p)
-	return p
-}
 func (s *TagService) InfoByUserIdAndNameAndCollectionId(userid uint, name string, cid uint) *model.Tag {
 	p := &model.Tag{}
 	DB.Where("user_id = ? and name = ? and collection_id = ?", userid, name, cid).First(p)
@@ -31,9 +26,6 @@ func (s *TagService) ListByUserIdAndCollectionId(userId, cid uint) (res *model.T
 		tx.Order("name asc")
 	})
 	return
-}
-func (s *TagService) UpdateTags(userId uint, tags map[string]uint) error {
-	return DB.Transaction(func(tx *gorm.DB) error { return updateDefaultTags(tx, userId, tags) })
 }
 
 // InfoById 根据用户id取用户信息

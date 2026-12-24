@@ -605,7 +605,7 @@ func (a *Ab) PeerAdd(c *gin.Context) {
 		}
 	}
 
-	err = service.AllService.AddressBookService.AddAddressBook(ab)
+	err = service.AllService.AddressBookService.Create(ab)
 	if err != nil {
 		response.Error(c, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return

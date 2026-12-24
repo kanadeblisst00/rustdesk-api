@@ -9,22 +9,9 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"gorm.io/gorm"
-	"strconv"
 )
 
 type AddressBook struct {
-}
-
-func (ct *AddressBook) Detail(c *gin.Context) {
-	id := c.Param("id")
-	iid, _ := strconv.Atoi(id)
-	t := service.AllService.AddressBookService.InfoByRowId(uint(iid))
-	if t.RowId > 0 {
-		response.Success(c, t)
-		return
-	}
-	response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
-	return
 }
 
 // Create 创建地址簿
@@ -177,11 +164,6 @@ func (ct *AddressBook) List(c *gin.Context) {
 			tx.Where("collection_id = ?", query.CollectionId)
 		}
 	})
-
-	abCIds := make([]uint, 0)
-	for _, ab := range res.AddressBooks {
-		abCIds = append(abCIds, ab.CollectionId)
-	}
 	response.Success(c, res)
 }
 

@@ -4,15 +4,12 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/lib/jwt"
 	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
-	"github.com/lejianwen/rustdesk-api/v2/model"
 	log "github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
 
 type Service struct {
-	//AdminService     *AdminService
-	//AdminRoleService *AdminRoleService
 	*UserService
 	*AddressBookService
 	*TagService
@@ -78,11 +75,5 @@ func Paginate(page, pageSize uint) func(db *gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		return db.Order(clause.OrderByColumn{Column: clause.Column{Name: clause.PrimaryKey}}).
 			Offset(int((page - 1) * pageSize)).Limit(int(pageSize))
-	}
-}
-
-func CommonEnable() func(db *gorm.DB) *gorm.DB {
-	return func(db *gorm.DB) *gorm.DB {
-		return db.Where("status = ?", model.COMMON_STATUS_ENABLE)
 	}
 }

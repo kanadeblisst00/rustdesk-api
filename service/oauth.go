@@ -419,17 +419,7 @@ func (os *OauthService) BindOauthUser(userId uint, oauthUser *model.OauthUser, o
 
 // UnBindOauthUser: Unbind third party account
 func (os *OauthService) UnBindOauthUser(userId uint, op string) error {
-	return os.UnBindThird(op, userId)
-}
-
-// UnBindThird: Unbind third party account
-func (os *OauthService) UnBindThird(op string, userId uint) error {
 	return DB.Where("user_id = ? and op = ?", userId, op).Delete(&model.UserThird{}).Error
-}
-
-// DeleteUserByUserId: When user is deleted, delete all third party bindings
-func (os *OauthService) DeleteUserByUserId(userId uint) error {
-	return DB.Where("user_id = ?", userId).Delete(&model.UserThird{}).Error
 }
 
 // InfoById 根据id获取Oauth信息
@@ -444,12 +434,6 @@ func (os *OauthService) InfoByOp(op string) *model.Oauth {
 	oauthInfo := &model.Oauth{}
 	DB.Where("op = ?", op).First(oauthInfo)
 	return oauthInfo
-}
-
-// Helper function to get scopes by operation
-func (os *OauthService) getScopesByOp(op string) []string {
-	scopes := os.InfoByOp(op).Scopes
-	return os.constructScopes(scopes)
 }
 
 // Helper function to construct scopes
@@ -483,14 +467,6 @@ func (os *OauthService) GetTypeByOp(op string) (error, string) {
 		return fmt.Errorf("OAuth provider with op '%s' not found", op), ""
 	}
 	return nil, oauthInfo.OauthType
-}
-
-// ValidateOauthProvider 验证Oauth提供者是否正确
-func (os *OauthService) ValidateOauthProvider(op string) error {
-	if !os.IsOauthProviderExist(op) {
-		return fmt.Errorf("OAuth provider with op '%s' not found", op)
-	}
-	return nil
 }
 
 // IsOauthProviderExist 验证Oauth提供者是否存在

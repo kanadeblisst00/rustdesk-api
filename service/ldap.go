@@ -336,15 +336,6 @@ func (ls *LdapService) GetUserInfoByUsernameLdap(username string) (*LdapUser, er
 	return ls.userResultToLdapUser(cfg, sr.Entries[0]), nil
 }
 
-// GetUserInfoByUsernameLocal returns the user info from LDAP for the given username. If the user exists, it will sync the user info to the local database.
-func (ls *LdapService) GetUserInfoByUsernameLocal(username string) (*model.User, error) {
-	ldapUser, err := ls.GetUserInfoByUsernameLdap(username)
-	if err != nil {
-		return &model.User{}, err
-	}
-	return ls.syncLocalUser(ldapUser)
-}
-
 // GetUserInfoByEmailLdap returns the user info from LDAP for the given email.
 func (ls *LdapService) GetUserInfoByEmailLdap(email string) (*LdapUser, error) {
 	cfg := &Config.Ldap
@@ -363,15 +354,6 @@ func (ls *LdapService) GetUserInfoByEmailLdap(email string) (*LdapUser, error) {
 	default:
 		return nil, ErrLdapUserAmbiguous
 	}
-}
-
-// GetUserInfoByEmailLocal returns the user info from LDAP for the given email. if the user exists, it will synchronize the user information to local database.
-func (ls *LdapService) GetUserInfoByEmailLocal(email string) (*model.User, error) {
-	ldapUser, err := ls.GetUserInfoByEmailLdap(email)
-	if err != nil {
-		return &model.User{}, err
-	}
-	return ls.syncLocalUser(ldapUser)
 }
 
 func (ls *LdapService) syncLocalUser(user *LdapUser) (*model.User, error) {
@@ -554,27 +536,4 @@ func (ls *LdapService) isUserEnabled(cfg *config.Ldap, ldapUser *LdapUser) bool 
 	// For other attributes, perform a direct comparison with the expected value
 	ldapUser.Enabled = ldapUser.EnableAttrValue == enableAttrValue
 	return ldapUser.Enabled
-}
-
-// getAttrOfDn retrieves the value of an attribute for a given DN.
-func (ls *LdapService) getAttrOfDn(cfg *config.Ldap, dn, attr string) string {
-	searchRequest := ldap.NewSearchRequest(
-		ldap.EscapeFilter(dn),
-		ldap.ScopeBaseObject,
-		ldap.NeverDerefAliases,
-		0,     // unlimited search results
-		0,     // no server-side time limit
-		false, // typesOnly
-		"(objectClass=*)",
-		[]string{attr},
-		nil,
-	)
-	sr, err := ls.searchResult(cfg, searchRequest)
-	if err != nil {
-		return ""
-	}
-	if len(sr.Entries) == 0 {
-		return ""
-	}
-	return sr.Entries[0].GetAttributeValue(attr)
 }

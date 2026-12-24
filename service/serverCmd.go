@@ -86,7 +86,3 @@ func (is *ServerCmdService) SendSocketCmd(ty string, port int, cmd string) (stri
 	}
 	return string(buf[:n]), nil
 }
-
-func (is *ServerCmdService) Update(f *model.ServerCmd) error {
-	return DB.Model(f).Updates(f).Error
-}

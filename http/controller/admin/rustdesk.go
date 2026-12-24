@@ -72,6 +72,7 @@ func (r *Rustdesk) CmdDelete(c *gin.Context) {
 	}
 	response.Success(c, nil)
 }
+
 // @Tags rustdesk
 // @Summary 创建服务器命令
 // @Produce json
@@ -92,30 +93,6 @@ func (r *Rustdesk) CmdCreate(c *gin.Context) {
 		return
 	}
 	err := service.AllService.ServerCmdService.Create(f)
-	if err != nil {
-		response.Fail(c, 101, err.Error())
-		return
-	}
-	response.Success(c, nil)
-}
-
-func (r *Rustdesk) CmdUpdate(c *gin.Context) {
-	f := &model.ServerCmd{}
-	if err := c.ShouldBindJSON(f); err != nil {
-		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
-		return
-	}
-	errList := global.Validator.ValidStruct(c, f)
-	if len(errList) > 0 {
-		response.Fail(c, 101, errList[0])
-		return
-	}
-	ex := service.AllService.ServerCmdService.Info(f.Id)
-	if ex.Id == 0 {
-		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
-		return
-	}
-	err := service.AllService.ServerCmdService.Update(f)
 	if err != nil {
 		response.Fail(c, 101, err.Error())
 		return

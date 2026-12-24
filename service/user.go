@@ -33,20 +33,6 @@ func (us *UserService) InfoByUsername(un string) *model.User {
 	return u
 }
 
-// InfoByEmail 根据邮箱取用户信息
-func (us *UserService) InfoByEmail(email string) *model.User {
-	u := &model.User{}
-	DB.Where("email = ?", email).First(u)
-	return u
-}
-
-// InfoByOpenid 根据openid取用户信息
-func (us *UserService) InfoByOpenid(openid string) *model.User {
-	u := &model.User{}
-	DB.Where("openid = ?", openid).First(u)
-	return u
-}
-
 // InfoByUsernamePassword 根据用户名密码取用户信息
 func (us *UserService) InfoByUsernamePassword(username, password string) *model.User {
 	if Config.Ldap.Enable {
@@ -220,13 +206,6 @@ func (us *UserService) ListByGroupId(groupId, page, pageSize uint) (res *model.U
 		tx.Where("group_id = ?", groupId)
 	})
 	return
-}
-
-// ListIdsByGroupId 根据组id取用户id列表
-func (us *UserService) ListIdsByGroupId(groupId uint) (ids []uint) {
-	DB.Model(&model.User{}).Where("group_id = ?", groupId).Pluck("id", &ids)
-	return ids
-
 }
 
 // ListIdAndNameByGroupId 根据组id取用户id和用户名列表
@@ -469,15 +448,6 @@ func (us *UserService) IsPasswordEmptyById(id uint) bool {
 	return u.Password == ""
 }
 
-// IsPasswordEmptyByUsername 根据用户id判断密码是否为空，主要用于第三方登录的自动注册
-func (us *UserService) IsPasswordEmptyByUsername(username string) bool {
-	u := &model.User{}
-	if DB.Where("username = ?", username).First(u).Error != nil {
-		return false
-	}
-	return u.Password == ""
-}
-
 // IsPasswordEmptyByUser 判断密码是否为空，主要用于第三方登录的自动注册
 func (us *UserService) IsPasswordEmptyByUser(u *model.User) bool {
 	return us.IsPasswordEmptyById(u.Id)
@@ -540,13 +510,6 @@ func (us *UserService) formatUsername(username string) string {
 	return username
 }
 
-// Helper functions, getUserCount
-func (us *UserService) getUserCount() int64 {
-	var count int64
-	DB.Model(&model.User{}).Count(&count)
-	return count
-}
-
 // helper functions, getAdminUserCount
 func (us *UserService) getAdminUserCount() int64 {
 	var count int64
@@ -605,8 +568,4 @@ func (us *UserService) IsUsernameExistsLocal(username string) bool {
 	u := &model.User{}
 	DB.Where("username = ?", username).First(u)
 	return u.Id != 0
-}
-
-func (us *UserService) IsEmailExistsLdap(email string) bool {
-	return AllService.LdapService.IsEmailExists(email)
 }

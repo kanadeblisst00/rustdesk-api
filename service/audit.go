@@ -97,11 +97,6 @@ func (as *AuditService) DeleteAuditFile(u *model.AuditFile) error {
 	return DB.Delete(u).Error
 }
 
-// Update 更新
-func (as *AuditService) UpdateAuditFile(u *model.AuditFile) error {
-	return DB.Model(u).Updates(u).Error
-}
-
 func (as *AuditService) BatchDeleteAuditConn(ids []uint) error {
 	return DB.Where("id in (?)", ids).Delete(&model.AuditConn{}).Error
 }

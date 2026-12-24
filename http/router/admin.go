@@ -40,12 +40,6 @@ func Init(g *gin.Engine) {
 	AddressBookCollectionRuleBind(adg)
 	UserTokenBind(adg)
 
-	//deprecated by ConfigBind
-	//rs := &admin.Rustdesk{}
-	//adg.GET("/server-config", rs.ServerConfig)
-	//adg.GET("/app-config", rs.AppConfig)
-	//deprecated end
-
 	ShareRecordBind(adg)
 	MyBind(adg)
 

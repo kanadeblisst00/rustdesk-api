@@ -273,21 +273,15 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 func (ct *User) MyOauth(c *gin.Context) {
 	u := service.AllService.UserService.CurUser(c)
 	oal := service.AllService.OauthService.List(1, 100, nil)
-	ops := make([]string, 0)
-	for _, oa := range oal.Oauths {
-		ops = append(ops, oa.Op)
+	bound := make(map[string]bool)
+	for _, binding := range service.AllService.UserService.UserThirdsByUserId(u.Id) {
+		bound[binding.Op] = true
 	}
-	uts := service.AllService.UserService.UserThirdsByUserId(u.Id)
 	var res []*adResp.UserOauthItem
 	for _, oa := range oal.Oauths {
-		item := &adResp.UserOauthItem{
-			Op: oa.Op,
-		}
-		for _, ut := range uts {
-			if ut.Op == oa.Op {
-				item.Status = 1
-				break
-			}
+		item := &adResp.UserOauthItem{Op: oa.Op}
+		if bound[oa.Op] {
+			item.Status = 1
 		}
 		res = append(res, item)
 	}

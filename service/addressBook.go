@@ -46,16 +46,6 @@ func (s *AddressBookService) ListByUserIds(userIds []uint, page, pageSize uint) 
 	return
 }
 
-// AddAddressBook
-func (s *AddressBookService) AddAddressBook(ab *model.AddressBook) error {
-	return DB.Create(ab).Error
-}
-
-// UpdateAddressBook replaces only the legacy (default collection) address book.
-func (s *AddressBookService) UpdateAddressBook(abs []*model.AddressBook, userId uint) error {
-	return DB.Transaction(func(tx *gorm.DB) error { return s.updateDefaultAddressBook(tx, abs, userId) })
-}
-
 func (s *AddressBookService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AddressBookList) {
 	res = &model.AddressBookList{}
 	page, pageSize = NormalizePagination(page, pageSize)
@@ -253,9 +243,6 @@ func (s *AddressBookService) RuleInfoById(u uint) *model.AddressBookCollectionRu
 	p := &model.AddressBookCollectionRule{}
 	DB.Where("id = ?", u).First(p)
 	return p
-}
-func (s *AddressBookService) RulePersonalInfoByToIdAndCid(toid, cid uint) *model.AddressBookCollectionRule {
-	return s.RuleInfoByToIdAndCid(model.ShareAddressBookRuleTypePersonal, toid, cid)
 }
 func (s *AddressBookService) RuleInfoByToIdAndCid(t int, toid, cid uint) *model.AddressBookCollectionRule {
 	p := &model.AddressBookCollectionRule{}
