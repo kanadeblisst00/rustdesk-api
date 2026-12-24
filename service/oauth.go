@@ -451,19 +451,14 @@ func (os *OauthService) constructScopes(scopes string) []string {
 	return strings.Split(scopes, ",")
 }
 
-func (os *OauthService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.OauthList) {
-	res = &model.OauthList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := os.db.Model(&model.Oauth{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.Oauths)
-	return
+func (os *OauthService) List(ctx context.Context, page, size uint) (*model.OauthList, error) {
+	res := &model.OauthList{}
+	q := os.db.WithContext(ctx).Model(&model.Oauth{})
+
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.Oauths)
+
+	return res, err
 }
 
 // GetTypeByOp 根据op获取OauthType

@@ -41,27 +41,24 @@ func (us *accountStore) InfoByUsername(un string) *model.User {
 	return u
 }
 
-func (us *UserService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.UserList) {
-	res = &model.UserList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := us.db.Model(&model.User{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.Users)
-	return
+type UserFilter struct {
+	Username string
+	GroupID  *uint
 }
 
-// ListByGroupId 根据组id取用户列表
-func (us *UserService) ListByGroupId(groupId, page, pageSize uint) (res *model.UserList) {
-	res = us.List(page, pageSize, func(tx *gorm.DB) {
-		tx.Where("group_id = ?", groupId)
-	})
-	return
+func (us *UserService) List(ctx context.Context, page, size uint, filter UserFilter) (*model.UserList, error) {
+	res := &model.UserList{}
+	q := us.db.WithContext(ctx).Model(&model.User{})
+	if filter.Username != "" {
+		q = q.Where("username LIKE ?", "%"+filter.Username+"%")
+	}
+	if filter.GroupID != nil {
+		q = q.Where("group_id = ?", *filter.GroupID)
+	}
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.Users)
+
+	return res, err
 }
 
 // ListIdAndNameByGroupId 根据组id取用户id和用户名列表
@@ -289,26 +286,28 @@ func (us *UserService) Register(username string, email string, password string, 
 	return u
 }
 
-func (us *UserService) TokenList(page uint, size uint, f func(tx *gorm.DB)) *model.UserTokenList {
+func (us *UserService) TokenList(ctx context.Context, page, size uint, userID int) (*model.UserTokenList, error) {
 	res := &model.UserTokenList{}
-	page, size = NormalizePagination(page, size)
-	res.Page = int64(page)
-	res.PageSize = int64(size)
-	tx := us.db.Model(&model.UserToken{})
-	if f != nil {
-		f(tx)
+	q := us.db.WithContext(ctx).Model(&model.UserToken{})
+	if userID > 0 {
+		q = q.Where("user_id = ?", userID)
 	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, size))
-	tx.Find(&res.UserTokens)
+	q = q.Order("id DESC").Omit("JWTProof", "LegacyToken", "JWTExpiresAt")
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.UserTokens)
+	if err != nil {
+		return nil, err
+	}
 	for i := range res.UserTokens {
 		session := &res.UserTokens[i]
 		session.TokenPreview = "************"
 		if len(session.TokenDigest) >= 8 {
 			session.TokenPreview = session.TokenDigest[:4] + "****" + session.TokenDigest[4:8]
 		}
+		session.TokenDigest = ""
 	}
-	return res
+
+	return res, err
 }
 
 func (us *UserService) TokenInfoById(id uint) *model.UserToken {

@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+
 	"fmt"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	log "github.com/sirupsen/logrus"
@@ -15,16 +17,14 @@ type ServerCmdService struct {
 }
 
 // List
-func (is *ServerCmdService) List(page, pageSize uint) (res *model.ServerCmdList) {
-	res = &model.ServerCmdList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := is.db.Model(&model.ServerCmd{})
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.ServerCmds)
-	return
+func (is *ServerCmdService) List(ctx context.Context, page, size uint) (*model.ServerCmdList, error) {
+	res := &model.ServerCmdList{}
+	q := is.db.WithContext(ctx).Model(&model.ServerCmd{})
+
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.ServerCmds)
+
+	return res, err
 }
 
 // Info

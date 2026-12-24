@@ -10,7 +10,7 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
-	"gorm.io/gorm"
+
 	"strconv"
 )
 
@@ -90,12 +90,8 @@ func (ct *User) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.UserService.List(query.Page, query.PageSize, func(tx *gorm.DB) {
-		if query.Username != "" {
-			tx.Where("username like ?", "%"+query.Username+"%")
-		}
-	})
-	response.Success(c, res)
+	res, err := service.AllService.UserService.List(c.Request.Context(), query.Page, query.PageSize, service.UserFilter{Username: query.Username})
+	respondList(c, res, err)
 }
 
 // Update 编辑
@@ -273,7 +269,11 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 // @Security token
 func (ct *User) MyOauth(c *gin.Context) {
 	u := controller.CurrentUser(c)
-	oal := service.AllService.OauthService.List(1, 100, nil)
+	oal, err := service.AllService.OauthService.List(c.Request.Context(), 1, 100)
+	if err != nil {
+		respondList(c, nil, err)
+		return
+	}
 	bound := make(map[string]bool)
 	for _, binding := range service.AllService.UserService.UserThirdsByUserId(u.Id) {
 		bound[binding.Op] = true
@@ -299,12 +299,15 @@ func (ct *User) MyOauth(c *gin.Context) {
 func (ct *User) GroupUsers(c *gin.Context) {
 	users := service.AllService.UserService
 	current := controller.CurrentUser(c)
-	isAdmin := users.IsAdmin(current)
-	groups := service.AllService.GroupService.List(1, 999, func(tx *gorm.DB) {
-		if !isAdmin {
-			tx.Where("id = ?", current.GroupId)
-		}
-	})
+	var groupID *uint
+	if !users.IsAdmin(current) {
+		groupID = &current.GroupId
+	}
+	groups, err := service.AllService.GroupService.List(c.Request.Context(), 1, 999, groupID)
+	if err != nil {
+		response.Fail(c, 500, response.TranslateMsg(c, "SystemError"))
+		return
+	}
 	directory, err := users.Directory(c.Request.Context(), current)
 	if err != nil {
 		response.Fail(c, 500, response.TranslateMsg(c, "SystemError"))

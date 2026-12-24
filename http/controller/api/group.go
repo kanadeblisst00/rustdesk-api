@@ -43,7 +43,11 @@ func (g *Group) Users(c *gin.Context) {
 		userList.Users = append(userList.Users, u)
 		userList.Total = 1
 	} else {
-		userList = service.AllService.UserService.ListByGroupId(u.GroupId, q.Page, q.PageSize)
+		userList, err = service.AllService.UserService.List(c.Request.Context(), q.Page, q.PageSize, service.UserFilter{GroupID: &u.GroupId})
+		if err != nil {
+			response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+			return
+		}
 	}
 
 	data := make([]*apiResp.UserPayload, 0, len(userList.Users))
@@ -96,7 +100,11 @@ func (g *Group) Peers(c *gin.Context) {
 		userIds = append(userIds, user.Id)
 	}
 	dGroupNameById := make(map[uint]string)
-	allGroup := service.AllService.GroupService.DeviceGroupList(1, 999, nil)
+	allGroup, err := service.AllService.GroupService.DeviceGroupList(c.Request.Context(), 1, 999)
+	if err != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 	for _, group := range allGroup.DeviceGroups {
 		dGroupNameById[group.Id] = group.Name
 	}
@@ -146,7 +154,11 @@ func (g *Group) Device(c *gin.Context) {
 		response.Error(c, "Permission denied")
 		return
 	}
-	allGroup := service.AllService.GroupService.DeviceGroupList(1, 999, nil)
+	allGroup, err := service.AllService.GroupService.DeviceGroupList(c.Request.Context(), 1, 999)
+	if err != nil {
+		response.Error(c, response.TranslateMsg(c, "OperationFailed"))
+		return
+	}
 
 	c.JSON(http.StatusOK, response.DataResponse{
 		Total: 0,

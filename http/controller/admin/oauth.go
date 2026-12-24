@@ -284,8 +284,8 @@ func (o *Oauth) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.OauthService.List(query.Page, query.PageSize, nil)
-	response.Success(c, res)
+	res, err := service.AllService.OauthService.List(c.Request.Context(), query.Page, query.PageSize)
+	respondList(c, res, err)
 }
 
 // Update 编辑

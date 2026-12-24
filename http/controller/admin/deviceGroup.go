@@ -84,8 +84,8 @@ func (ct *DeviceGroup) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.GroupService.DeviceGroupList(query.Page, query.PageSize, nil)
-	response.Success(c, res)
+	res, err := service.AllService.GroupService.DeviceGroupList(c.Request.Context(), query.Page, query.PageSize)
+	respondList(c, res, err)
 }
 
 // Update 编辑

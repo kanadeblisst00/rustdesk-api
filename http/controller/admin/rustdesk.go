@@ -30,7 +30,11 @@ func (r *Rustdesk) CmdList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.ServerCmdService.List(q.Page, 9999)
+	res, err := service.AllService.ServerCmdService.List(c.Request.Context(), q.Page, 9999)
+	if err != nil {
+		respondList(c, nil, err)
+		return
+	}
 	//在列表前添加系统命令
 	list := make([]*model.ServerCmd, 0)
 	list = append(list, model.SysIdServerCmds...)

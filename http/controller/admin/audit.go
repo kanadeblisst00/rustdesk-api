@@ -7,7 +7,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"gorm.io/gorm"
 )
 
 type Audit struct {
@@ -33,16 +32,8 @@ func (a *Audit) ConnList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.AuditService.AuditConnList(query.Page, query.PageSize, func(tx *gorm.DB) {
-		if query.PeerId != "" {
-			tx.Where("peer_id like ?", "%"+query.PeerId+"%")
-		}
-		if query.FromPeer != "" {
-			tx.Where("from_peer like ?", "%"+query.FromPeer+"%")
-		}
-		tx.Order("id desc")
-	})
-	response.Success(c, res)
+	res, err := service.AllService.AuditService.AuditConnList(c.Request.Context(), query.Page, query.PageSize, service.AuditFilter{PeerID: query.PeerId, FromPeer: query.FromPeer})
+	respondList(c, res, err)
 }
 
 // ConnDelete 删除
@@ -132,16 +123,8 @@ func (a *Audit) FileList(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.AuditService.AuditFileList(query.Page, query.PageSize, func(tx *gorm.DB) {
-		if query.PeerId != "" {
-			tx.Where("peer_id like ?", "%"+query.PeerId+"%")
-		}
-		if query.FromPeer != "" {
-			tx.Where("from_peer like ?", "%"+query.FromPeer+"%")
-		}
-		tx.Order("id desc")
-	})
-	response.Success(c, res)
+	res, err := service.AllService.AuditService.AuditFileList(c.Request.Context(), query.Page, query.PageSize, service.AuditFilter{PeerID: query.PeerId, FromPeer: query.FromPeer})
+	respondList(c, res, err)
 }
 
 // FileDelete 删除

@@ -18,19 +18,25 @@ type AuditService struct {
 	db *gorm.DB
 }
 
-func (as *AuditService) AuditConnList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AuditConnList) {
-	res = &model.AuditConnList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := as.db.Model(&model.AuditConn{})
-	if where != nil {
-		where(tx)
+type AuditFilter struct{ PeerID, FromPeer string }
+
+func (f AuditFilter) apply(q *gorm.DB) *gorm.DB {
+	if f.PeerID != "" {
+		q = q.Where("peer_id LIKE ?", "%"+f.PeerID+"%")
 	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.AuditConns)
-	return
+	if f.FromPeer != "" {
+		q = q.Where("from_peer LIKE ?", "%"+f.FromPeer+"%")
+	}
+	return q.Order("id DESC")
+}
+func (as *AuditService) AuditConnList(ctx context.Context, page, size uint, filter AuditFilter) (*model.AuditConnList, error) {
+	res := &model.AuditConnList{}
+	q := as.db.WithContext(ctx).Model(&model.AuditConn{})
+	q = filter.apply(q)
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.AuditConns)
+
+	return res, err
 }
 
 func (as *AuditService) RecordAuditConn(report *model.AuditConn, nonce string, payload []byte) error {
@@ -73,19 +79,14 @@ func (as *AuditService) FileInfoById(id uint) (res *model.AuditFile) {
 	return
 }
 
-func (as *AuditService) AuditFileList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.AuditFileList) {
-	res = &model.AuditFileList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := as.db.Model(&model.AuditFile{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.AuditFiles)
-	return
+func (as *AuditService) AuditFileList(ctx context.Context, page, size uint, filter AuditFilter) (*model.AuditFileList, error) {
+	res := &model.AuditFileList{}
+	q := as.db.WithContext(ctx).Model(&model.AuditFile{})
+	q = filter.apply(q)
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.AuditFiles)
+
+	return res, err
 }
 
 func (as *AuditService) RecordAuditFile(report *model.AuditFile, nonce string, payload []byte) error {

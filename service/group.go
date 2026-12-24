@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
@@ -16,19 +18,16 @@ func (us *GroupService) InfoById(id uint) *model.Group {
 	return u
 }
 
-func (us *GroupService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.GroupList) {
-	res = &model.GroupList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := us.db.Model(&model.Group{})
-	if where != nil {
-		where(tx)
+func (us *GroupService) List(ctx context.Context, page, size uint, groupID *uint) (*model.GroupList, error) {
+	res := &model.GroupList{}
+	q := us.db.WithContext(ctx).Model(&model.Group{})
+	if groupID != nil {
+		q = q.Where("id = ?", *groupID)
 	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.Groups)
-	return
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.Groups)
+
+	return res, err
 }
 
 // Create 创建
@@ -52,19 +51,11 @@ func (us *GroupService) DeviceGroupInfoById(id uint) *model.DeviceGroup {
 	return u
 }
 
-func (us *GroupService) DeviceGroupList(page, pageSize uint, where func(tx *gorm.DB)) (res *model.DeviceGroupList) {
-	res = &model.DeviceGroupList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := us.db.Model(&model.DeviceGroup{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.DeviceGroups)
-	return
+func (us *GroupService) DeviceGroupList(ctx context.Context, page, size uint) (*model.DeviceGroupList, error) {
+	res := &model.DeviceGroupList{}
+	var err error
+	res.Pagination, err = readPage(us.db.WithContext(ctx).Model(&model.DeviceGroup{}), page, size, &res.DeviceGroups)
+	return res, err
 }
 
 func (us *GroupService) DeviceGroupCreate(u *model.DeviceGroup) error {
