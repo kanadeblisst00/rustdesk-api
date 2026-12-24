@@ -29,6 +29,12 @@ import (
 	"gorm.io/gorm"
 )
 
+type loginCaptcha struct{ utils.B64StringCaptchaProvider }
+
+func (loginCaptcha) Generate() (string, string, string, error) {
+	return "challenge", "abcd", "abcd", nil
+}
+
 func TestAuthenticationRoutes(t *testing.T) {
 	mode := gin.Mode()
 	gin.SetMode(gin.TestMode)
@@ -100,8 +106,13 @@ func TestAuthenticationRoutes(t *testing.T) {
 		AccessToken  string `json:"access_token"`
 		CacheControl string `json:"-"`
 		Data         struct {
-			Token string
-			List  json.RawMessage
+			Token       string
+			List        json.RawMessage
+			Captcha     struct{ ID, B64 string }
+			NeedCaptcha bool `json:"need_captcha"`
+			AutoOIDC    bool `json:"auto_oidc"`
+			DisablePwd  bool `json:"disable_pwd"`
+			Register    bool
 		}
 	}
 	request := func(t *testing.T, method, path, body, token, ip, forwardedIP string) (int, result) {
@@ -311,6 +322,91 @@ func TestAuthenticationRoutes(t *testing.T) {
 		_, unaffected := request(t, "GET", "/api/admin/user/current", "", secondToken, ip, "")
 		if logout.Code != 0 || revoked.Code != stdhttp.StatusForbidden || unaffected.Code != 0 {
 			t.Fatalf("logout, revoked and unaffected codes = %d, %d, %d", logout.Code, revoked.Code, unaffected.Code)
+		}
+	})
+
+	t.Run("captcha required at threshold and consumed once", func(t *testing.T) {
+		const ip = "192.0.2.245"
+		isolated := *rt
+		isolated.LoginLimiter = utils.NewLoginLimiter(utils.SecurityPolicy{CaptchaThreshold: 2, BanThreshold: 10})
+		isolated.LoginLimiter.RegisterProvider(loginCaptcha{})
+		previous := handler
+		handler = newRouter(&isolated)
+		t.Cleanup(func() { handler = previous })
+
+		_, early := request(t, "GET", "/api/admin/captcha", "", "", ip, "")
+		if early.Code != 101 {
+			t.Fatalf("captcha before threshold returned %d", early.Code)
+		}
+		for i, want := range []int{101, 110} {
+			_, res := request(t, "POST", "/api/admin/login", `{"username":"member","password":"incorrect"}`, "", ip, "")
+			if res.Code != want {
+				t.Fatalf("attempt %d returned %d, want %d", i+1, res.Code, want)
+			}
+		}
+		_, options := request(t, "GET", "/api/admin/login-options", "", "", ip, "")
+		_, missing := request(t, "POST", "/api/admin/login", `{"username":"member","password":"test-password"}`, "", ip, "")
+		_, challenge := request(t, "GET", "/api/admin/captcha", "", "", ip, "")
+		if !options.Data.NeedCaptcha || missing.Code != 101 || challenge.Code != 0 || challenge.Data.Captcha.ID != "challenge" || challenge.Data.Captcha.B64 == "" {
+			t.Fatalf("captcha required %t, login code %d, challenge code %d", options.Data.NeedCaptcha, missing.Code, challenge.Code)
+		}
+		const body = `{"username":"member","password":"test-password","captcha_id":"challenge","captcha":"abcd"}`
+		_, success := request(t, "POST", "/api/admin/login", body, "", ip, "")
+		_, replay := request(t, "POST", "/api/admin/login", body, "", ip, "")
+		if success.Code != 0 || success.Data.Token == "" || replay.Code != 101 || replay.Data.Token != "" {
+			t.Fatalf("captcha first use and replay returned %d, %d", success.Code, replay.Code)
+		}
+	})
+
+	t.Run("auto OIDC needs disabled passwords and exactly one provider", func(t *testing.T) {
+		settings := rt.Config.App
+		t.Cleanup(func() { rt.Config.App = settings })
+		rt.Config.App.Register = true
+		check := func(disabled, auto bool) {
+			t.Helper()
+			rt.Config.App.DisablePwdLogin = disabled
+			_, res := request(t, "GET", "/api/admin/login-options", "", "", "192.0.2.244", "")
+			if res.Code != 0 || res.Data.DisablePwd != disabled || res.Data.Register == disabled || res.Data.AutoOIDC != auto {
+				t.Fatalf("login options returned code %d, disabled %t, register %t, auto %t", res.Code, res.Data.DisablePwd, res.Data.Register, res.Data.AutoOIDC)
+			}
+		}
+		check(true, false)
+		add := func(name string) {
+			t.Helper()
+			provider := model.Oauth{Op: name, OauthType: model.OauthTypeOidc}
+			if err := db.Create(&provider).Error; err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				if err := db.Delete(&provider).Error; err != nil {
+					t.Error(err)
+				}
+			})
+		}
+		add("first")
+		check(false, false)
+		check(true, true)
+		add("second")
+		check(true, false)
+	})
+
+	t.Run("expired sessions are rejected by both clients", func(t *testing.T) {
+		const ip = "192.0.2.243"
+		token := login(t, "/api/login", "member", ip)
+		auth, err := rt.Services.UserService.Authenticate(context.Background(), token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Model(auth.Session).Update("expired_at", time.Now().Add(-time.Minute).Unix()).Error; err != nil {
+			t.Fatal(err)
+		}
+		status, web := request(t, "GET", "/api/admin/user/current", "", token, ip, "")
+		req := httptest.NewRequest("GET", "/api/user/info", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if status != stdhttp.StatusOK || web.Code != stdhttp.StatusForbidden || rec.Code != stdhttp.StatusUnauthorized {
+			t.Fatalf("expired session returned admin HTTP %d code %d and client HTTP %d", status, web.Code, rec.Code)
 		}
 	})
 
