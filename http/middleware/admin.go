@@ -1,42 +1,40 @@
 package middleware
 
 import (
+	"errors"
+
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
-// BackendUserAuth 后台权限验证中间件
 func BackendUserAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
-
-		//测试先关闭
-		token := c.GetHeader("api-token")
-		if token == "" {
+		if err := authenticate(c, service.AllService.UserService, c.GetHeader("api-token")); err != nil {
+			if errors.Is(err, service.ErrDisabledUser) {
+				unauthorized(c)
+				return
+			}
 			response.Fail(c, 403, response.TranslateMsg(c, "NeedLogin"))
 			c.Abort()
 			return
 		}
-		user, ut := service.AllService.UserService.InfoByAccessToken(token)
-		if user.Id == 0 {
-			response.Fail(c, 403, response.TranslateMsg(c, "NeedLogin"))
-			c.Abort()
-			return
-		}
-
-		if !service.AllService.UserService.CheckUserEnable(user) {
-			c.JSON(401, gin.H{
-				"error": "Unauthorized",
-			})
-			c.Abort()
-			return
-		}
-
-		c.Set("curUser", user)
-		c.Set("token", token)
-		//如果时间小于1天,token自动续期
-		service.AllService.UserService.AutoRefreshAccessToken(ut)
-
 		c.Next()
 	}
+}
+
+func authenticate(c *gin.Context, users *service.UserService, token string) error {
+	ctx := c.Request.Context()
+	auth, err := users.Authenticate(ctx, token)
+	if err != nil {
+		return err
+	}
+	c.Set("curUser", auth.User)
+	c.Set("token", token)
+	users.RefreshIfDue(ctx, auth.Session)
+	return nil
+}
+
+func unauthorized(c *gin.Context) {
+	c.AbortWithStatusJSON(401, gin.H{"error": "Unauthorized"})
 }

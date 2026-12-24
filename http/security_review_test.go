@@ -103,8 +103,8 @@ func testSecurityReview(t *testing.T, db *gorm.DB, router *gin.Engine, admin, me
 			res := decode(t, rec)
 			if res.AccessToken != "" {
 				granted++
-				user, _ := service.AllService.UserService.InfoByAccessToken(res.AccessToken)
-				if user.Id != member.Id {
+				auth, err := service.AllService.UserService.Authenticate(context.Background(), res.AccessToken)
+				if err != nil || auth.User.Id != member.Id {
 					t.Fatal("issued token belongs to the wrong user")
 				}
 			}

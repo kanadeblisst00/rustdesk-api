@@ -2,8 +2,9 @@ package api
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	apiResp "github.com/lejianwen/rustdesk-api/v2/http/response/api"
-	"github.com/lejianwen/rustdesk-api/v2/service"
+
 	"net/http"
 )
 
@@ -22,7 +23,7 @@ type User struct {
 // @Router /user/info [get]
 // @Security BearerAuth
 func (u *User) Info(c *gin.Context) {
-	user := service.AllService.UserService.CurUser(c)
+	user := controller.CurrentUser(c)
 	up := (&apiResp.UserPayload{}).FromUser(user)
 	c.JSON(http.StatusOK, up)
 }

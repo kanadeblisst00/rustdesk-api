@@ -3,6 +3,7 @@ package admin
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	adResp "github.com/lejianwen/rustdesk-api/v2/http/response/admin"
@@ -195,7 +196,7 @@ func (ct *User) UpdatePassword(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
 		return
 	}
-	err := service.AllService.UserService.UpdatePassword(u, f.Password)
+	err := service.AllService.UserService.ChangePassword(u, f.Password)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -214,7 +215,7 @@ func (ct *User) UpdatePassword(c *gin.Context) {
 // @Router /admin/user/current [get]
 // @Security token
 func (ct *User) Current(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	token, _ := c.Get("token")
 	t := token.(string)
 	responseLoginSuccess(c, u, t)
@@ -243,7 +244,7 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	// Verify the old password only when the account already has one set
 	if !service.AllService.UserService.IsPasswordEmptyByUser(u) {
 		ok, _, err := utils.VerifyPassword(u.Password, f.OldPassword)
@@ -252,7 +253,7 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 			return
 		}
 	}
-	err := service.AllService.UserService.UpdatePassword(u, f.NewPassword)
+	err := service.AllService.UserService.ChangePassword(u, f.NewPassword)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
 		return
@@ -271,7 +272,7 @@ func (ct *User) ChangeCurPwd(c *gin.Context) {
 // @Router /admin/user/myOauth [post]
 // @Security token
 func (ct *User) MyOauth(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	oal := service.AllService.OauthService.List(1, 100, nil)
 	bound := make(map[string]bool)
 	for _, binding := range service.AllService.UserService.UserThirdsByUserId(u.Id) {
@@ -297,7 +298,7 @@ func (ct *User) MyOauth(c *gin.Context) {
 // @Router /admin/user/groupUsers [post]
 func (ct *User) GroupUsers(c *gin.Context) {
 	users := service.AllService.UserService
-	current := users.CurUser(c)
+	current := controller.CurrentUser(c)
 	isAdmin := users.IsAdmin(current)
 	groups := service.AllService.GroupService.List(1, 999, func(tx *gorm.DB) {
 		if !isAdmin {

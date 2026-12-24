@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
@@ -30,7 +31,7 @@ func (ct *Tag) Detail(c *gin.Context) {
 	id := c.Param("id")
 	iid, _ := strconv.Atoi(id)
 	t := service.AllService.TagService.InfoById(uint(iid))
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	if !service.AllService.UserService.IsAdmin(u) && t.UserId != u.Id {
 		response.Fail(c, 101, response.TranslateMsg(c, "NoAccess"))
 		return

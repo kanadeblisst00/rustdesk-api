@@ -2,6 +2,7 @@ package api
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	apiReq "github.com/lejianwen/rustdesk-api/v2/http/request/api"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	apiResp "github.com/lejianwen/rustdesk-api/v2/http/response/api"
@@ -34,7 +35,7 @@ func (g *Group) Users(c *gin.Context) {
 		response.Error(c, err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	gr := service.AllService.GroupService.InfoById(u.GroupId)
 	userList := &model.UserList{}
 	if !*u.IsAdmin && gr.Type != model.GroupTypeShare {
@@ -72,7 +73,7 @@ func (g *Group) Users(c *gin.Context) {
 // @Router /peers [get]
 // @Security BearerAuth
 func (g *Group) Peers(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	q := &apiReq.PeerListQuery{}
 	err := c.ShouldBindQuery(&q)
 	if err != nil {
@@ -140,7 +141,7 @@ func (g *Group) Peers(c *gin.Context) {
 // @Router /device-group/accessible [get]
 // @Security BearerAuth
 func (g *Group) Device(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	if !service.AllService.UserService.IsAdmin(u) {
 		response.Error(c, "Permission denied")
 		return

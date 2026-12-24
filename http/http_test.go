@@ -2,6 +2,7 @@ package http
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -215,7 +216,11 @@ func TestAuthenticationRoutes(t *testing.T) {
 			if bytes.Contains(res.Data.List, []byte(token)) {
 				t.Fatal("session list exposed a bearer credential")
 			}
-			_, stored := service.AllService.UserService.InfoByAccessToken(token)
+			auth, err := service.AllService.UserService.Authenticate(context.Background(), token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			stored := auth.Session
 			sum := sha256.Sum256([]byte(token))
 			if stored.Token != "" || stored.TokenDigest != hex.EncodeToString(sum[:]) {
 				t.Fatal("session lookup did not return digest-only storage")
@@ -352,6 +357,51 @@ func TestAuthenticationRoutes(t *testing.T) {
 		login(t, "/api/login", "member", "192.0.2.3")
 	})
 
+	t.Run("optional auth never renews and protected requests reject disabled users", func(t *testing.T) {
+		const ip = "192.0.2.250"
+		token := login(t, "/api/login", "member", ip)
+		users := service.AllService.UserService
+		auth, err := users.Authenticate(context.Background(), token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		expires := time.Now().Add(time.Minute).Unix()
+		if err := db.Model(auth.Session).Update("expired_at", expires).Error; err != nil {
+			t.Fatal(err)
+		}
+		check := func(wantRefresh bool) {
+			t.Helper()
+			current, err := users.Authenticate(context.Background(), token)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if (current.Session.ExpiredAt > expires) != wantRefresh {
+				t.Fatalf("expected refresh %t, got expiry %d", wantRefresh, current.Session.ExpiredAt)
+			}
+		}
+		request(t, "GET", "/api/admin/config/admin", "", token, ip, "")
+		check(false)
+		request(t, "GET", "/api/admin/user/current", "", token, ip, "")
+		check(true)
+		if err := db.Model(&model.User{}).Where("id = ?", user.Id).Update("status", model.COMMON_STATUS_DISABLED).Error; err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := db.Model(&model.User{}).Where("id = ?", user.Id).Update("status", model.COMMON_STATUS_ENABLE).Error; err != nil {
+				t.Error(err)
+			}
+		})
+		for _, path := range []string{"/api/admin/user/current", "/api/user/info"} {
+			req := httptest.NewRequest("GET", path, nil)
+			req.Header.Set("api-token", token)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != 401 {
+				t.Errorf("disabled user %s returned HTTP %d", path, rec.Code)
+			}
+		}
+	})
 	t.Run("legacy token remains valid until its stored expiry", func(t *testing.T) {
 		token := strings.Repeat("a", 32)
 		sum := sha256.Sum256([]byte(token))
@@ -361,7 +411,11 @@ func TestAuthenticationRoutes(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, res := request(t, "GET", "/api/admin/user/current", "", token, "192.0.2.4", "")
-		_, stored := service.AllService.UserService.InfoByAccessToken(token)
+		auth, err := service.AllService.UserService.Authenticate(context.Background(), token)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored := auth.Session
 		if res.Code != 0 || stored.ExpiredAt != legacy.ExpiredAt {
 			t.Fatalf("legacy token returned code %d, stored expiry %d, want %d", res.Code, stored.ExpiredAt, legacy.ExpiredAt)
 		}
@@ -381,7 +435,11 @@ func TestAuthenticationRoutes(t *testing.T) {
 		if userID, err := global.Jwt.ParseToken(clientToken); err != nil || userID != admin.Id {
 			t.Fatalf("client token has user %d, error %v", userID, err)
 		}
-		_, stored := service.AllService.UserService.InfoByAccessToken(clientToken)
+		auth, err := service.AllService.UserService.Authenticate(context.Background(), clientToken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored := auth.Session
 		if stored.JWTProof == "" || stored.JWTExpiresAt != stored.ExpiredAt {
 			t.Fatal("JWT session was not bounded by its signed expiry")
 		}

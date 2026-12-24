@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
@@ -62,7 +63,7 @@ func (o *Oauth) ToBind(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 
 	if f.Op == model.OauthTypeWebauth {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
@@ -125,7 +126,7 @@ func (o *Oauth) Confirm(c *gin.Context) {
 		response.Fail(c, 403, response.TranslateMsg(c, "NoAccess"))
 		return
 	}
-	v.UserId = service.AllService.UserService.CurUser(c).Id
+	v.UserId = controller.CurrentUser(c).Id
 	response.Success(c, nil)
 }
 
@@ -161,7 +162,7 @@ func (o *Oauth) BindConfirm(c *gin.Context) {
 		return
 	}
 	oauthUser := oauthCache.ToOauthUser()
-	user := service.AllService.UserService.CurUser(c)
+	user := controller.CurrentUser(c)
 	err = oauthService.BindOauthUser(user.Id, oauthUser, oauthCache.Op)
 	if err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "BindFail"))
@@ -187,7 +188,7 @@ func (o *Oauth) Unbind(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	utr := service.AllService.UserService.UserThirdInfo(u.Id, f.Op)
 	if utr.Id == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))

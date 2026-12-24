@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	stdhttp "net/http"
 	"net/http/httptest"
@@ -108,7 +109,7 @@ func testReportingRoutes(t *testing.T, db *gorm.DB, handler *gin.Engine) {
 		if rec := postWithToken("/api/logout", "", login.AccessToken); rec.Code != stdhttp.StatusInternalServerError {
 			t.Fatalf("logout returned HTTP %d after rollback", rec.Code)
 		}
-		if user, _ := service.AllService.UserService.InfoByAccessToken(login.AccessToken); user.Id == 0 {
+		if _, err := service.AllService.UserService.Authenticate(context.Background(), login.AccessToken); err != nil {
 			t.Fatal("logout removed the session despite rollback")
 		}
 		if err := db.Exec("DROP TRIGGER reject_owner_clear").Error; err != nil {

@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
-	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/service"
 )
 
@@ -71,16 +70,8 @@ func (co *Config) AppConfig(c *gin.Context) {
 // @Security token
 func (co *Config) AdminConfig(c *gin.Context) {
 
-	u := &model.User{}
-	token := c.GetHeader("api-token")
-	if token != "" {
-		u, _ = service.AllService.UserService.InfoByAccessToken(token)
-		if !service.AllService.UserService.CheckUserEnable(u) {
-			u.Id = 0
-		}
-	}
-
-	if u.Id == 0 {
+	auth, err := service.AllService.UserService.Authenticate(c.Request.Context(), c.GetHeader("api-token"))
+	if err != nil {
 		response.Success(c, &gin.H{
 			"title": global.Config.Admin.Title,
 		})
@@ -99,7 +90,7 @@ func (co *Config) AdminConfig(c *gin.Context) {
 	}
 
 	//replace {{username}} to username
-	hello = strings.Replace(hello, "{{username}}", u.Username, -1)
+	hello = strings.Replace(hello, "{{username}}", auth.User.Username, -1)
 	response.Success(c, &gin.H{
 		"title": global.Config.Admin.Title,
 		"hello": hello,

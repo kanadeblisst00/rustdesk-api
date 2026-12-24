@@ -110,8 +110,8 @@ func (ct *Login) Captcha(c *gin.Context) {
 // @Failure 500 {object} response.Response
 // @Router /admin/logout [post]
 func (ct *Login) Logout(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
-	if err := service.AllService.UserService.Logout(u, c.GetString("token")); err != nil {
+	u := controller.CurrentUser(c)
+	if err := service.AllService.UserService.Revoke(u, c.GetString("token")); err != nil {
 		global.Logger.WithError(err).Error("Failed to revoke admin session")
 		response.Fail(c, 500, response.TranslateMsg(c, "OperationFailed"))
 		return

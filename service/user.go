@@ -2,9 +2,6 @@ package service
 
 import (
 	"context"
-	cryptorand "crypto/rand"
-	"database/sql"
-	"encoding/hex"
 	"errors"
 	"github.com/lejianwen/rustdesk-api/v2/config"
 	"github.com/lejianwen/rustdesk-api/v2/lib/lock"
@@ -12,9 +9,7 @@ import (
 	"math/rand"
 	"strconv"
 	"strings"
-	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"github.com/lejianwen/rustdesk-api/v2/utils"
 	"gorm.io/gorm"
@@ -43,108 +38,6 @@ func (us *accountStore) InfoById(id uint) *model.User {
 func (us *accountStore) InfoByUsername(un string) *model.User {
 	u := &model.User{}
 	us.db.Where("username = ?", un).First(u)
-	return u
-}
-
-// InfoByAccesstoken 根据accesstoken取用户信息
-func (us *UserService) InfoByAccessToken(token string) (*model.User, *model.UserToken) {
-	u := &model.User{}
-	ut := &model.UserToken{}
-	if token == "" {
-		return u, ut
-	}
-	us.db.Where("token_digest = ?", tokenDigest(token)).First(ut)
-	if ut.Id == 0 || !us.sessions.activeSession(ut, time.Now().Unix()) {
-		return u, ut
-	}
-	us.db.Where("id = ?", ut.UserId).First(u)
-	return u, ut
-}
-
-// GenerateToken 生成token
-func (us *UserService) GenerateToken(u *model.User) string {
-	if len(us.sessions.signer.Key) > 0 {
-		return us.sessions.signer.GenerateToken(u.Id)
-	}
-	var token [32]byte
-	if _, err := cryptorand.Read(token[:]); err != nil {
-		return ""
-	}
-	return hex.EncodeToString(token[:])
-}
-
-var errCredentialsChanged = errors.New("account credentials changed")
-
-// lockSessionUser serializes password changes with session issuance, including
-// on SQLite where SELECT FOR UPDATE is unavailable.
-func lockSessionUser(tx *gorm.DB, id uint) (*model.User, error) {
-	if err := tx.Model(&model.User{}).Where("id = ?", id).
-		UpdateColumn("id", gorm.Expr("id")).Error; err != nil {
-		return nil, err
-	}
-	var current model.User
-	if err := tx.First(&current, "id = ?", id).Error; err != nil {
-		return nil, err
-	}
-	return &current, nil
-}
-
-// Issue persists the session, login record and device ownership atomically.
-func (us *UserService) Issue(ctx context.Context, u *model.User, llog *model.LoginLog) *model.UserToken {
-	token := us.GenerateToken(u)
-	if token == "" {
-		us.logger.Error("Failed to generate user session token")
-		return nil
-	}
-	ut := &model.UserToken{
-		UserId:     u.Id,
-		Token:      token,
-		DeviceUuid: llog.Uuid,
-		DeviceId:   llog.DeviceId,
-		ExpiredAt:  us.UserTokenExpireTimestamp(),
-	}
-	setSessionToken(ut, token, us.sessions.signer)
-	if !us.sessions.activeSession(ut, time.Now().Unix()) {
-		us.logger.Error("Failed to initialize user session credentials")
-		return nil
-	}
-	llog.UserId = u.Id
-	if err := us.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		current, err := lockSessionUser(tx, u.Id)
-		if err != nil {
-			return err
-		}
-		if current.Password != u.Password || current.Username != u.Username || !us.CheckUserEnable(current) {
-			return errCredentialsChanged
-		}
-		peer, err := (deviceIdentity{ut.DeviceId, ut.DeviceUuid}).lockPeer(tx)
-		if err != nil {
-			return err
-		}
-		if err := tx.Create(ut).Error; err != nil {
-			return err
-		}
-		llog.UserTokenId = ut.Id
-		if err := tx.Create(llog).Error; err != nil {
-			return err
-		}
-		return us.sessions.reconcileDeviceOwner(tx, peer)
-	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted}); err != nil {
-		if !errors.Is(err, errCredentialsChanged) {
-			us.logger.WithError(err).Error("Failed to persist user session")
-		}
-		return nil
-	}
-	return ut
-}
-
-// CurUser 获取当前用户
-func (us *UserService) CurUser(c *gin.Context) *model.User {
-	user, _ := c.Get("curUser")
-	u, ok := user.(*model.User)
-	if !ok {
-		return nil
-	}
 	return u
 }
 
@@ -196,13 +89,6 @@ func (us *UserService) Create(u *model.User) error {
 	}
 	res := us.db.Create(u).Error
 	return res
-}
-
-// Logout revokes the token and reconciles any session-owned device.
-func (us *UserService) Logout(u *model.User, token string) error {
-	return us.sessions.revokeDeviceSessions(func(tx *gorm.DB) *gorm.DB {
-		return tx.Where("user_id = ? AND token_digest = ?", u.Id, tokenDigest(token))
-	})
 }
 
 // Delete 删除用户和oauth信息
@@ -269,35 +155,6 @@ func (us *accountStore) validateUpdate(u *model.User) error {
 		}
 	}
 	return nil
-}
-
-// UpdatePassword rotates the password and revokes its existing sessions atomically.
-func (us *UserService) UpdatePassword(u *model.User, password string) error {
-	hash, err := utils.EncryptPassword(password)
-	if err != nil {
-		return err
-	}
-	err = us.db.Transaction(func(tx *gorm.DB) error {
-		current, err := lockSessionUser(tx, u.Id)
-		if err != nil {
-			return err
-		}
-		if current.Password != u.Password {
-			return errCredentialsChanged
-		}
-		if err := tx.Model(current).Update("password", hash).Error; err != nil {
-			return err
-		}
-		var tokens []model.UserToken
-		if err := tx.Select("id", "device_id", "device_uuid").Where("user_id = ?", u.Id).Find(&tokens).Error; err != nil {
-			return err
-		}
-		return us.sessions.revokeSelectedSessions(tx, tokens)
-	}, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
-	if err == nil {
-		u.Password = hash
-	}
-	return err
 }
 
 // IsAdmin 是否管理员
@@ -478,42 +335,6 @@ func (us *accountStore) getAdminUserCount() int64 {
 	var count int64
 	us.db.Model(&model.User{}).Where("is_admin = ?", true).Count(&count)
 	return count
-}
-
-// UserTokenExpireTimestamp 生成用户token过期时间
-func (us *UserService) UserTokenExpireTimestamp() int64 {
-	return time.Now().Add(us.userTokenDuration()).Unix()
-}
-
-func (us *UserService) userTokenDuration() time.Duration {
-	if us.cfg.App.TokenExpire == 0 {
-		return 7 * 24 * time.Hour
-	}
-	return us.cfg.App.TokenExpire
-}
-
-func (us *UserService) RefreshAccessToken(ut *model.UserToken) {
-	now := time.Now().Unix()
-	if ut.LegacyToken || !us.sessions.activeSession(ut, now) {
-		return
-	}
-	expiresAt := us.UserTokenExpireTimestamp()
-	if ut.JWTExpiresAt > 0 {
-		expiresAt = min(expiresAt, ut.JWTExpiresAt)
-	}
-	if expiresAt <= ut.ExpiredAt {
-		return
-	}
-	result := us.db.Model(ut).Where("expired_at >= ? AND expired_at < ?", now, expiresAt).Update("expired_at", expiresAt)
-	if result.Error == nil && result.RowsAffected == 1 {
-		ut.ExpiredAt = expiresAt
-	}
-}
-
-func (us *UserService) AutoRefreshAccessToken(ut *model.UserToken) {
-	if ut.ExpiredAt-time.Now().Unix() < int64(us.userTokenDuration()/(3*time.Second)) {
-		us.RefreshAccessToken(ut)
-	}
 }
 
 func (us *UserService) BatchDeleteUserToken(ids []uint) error {

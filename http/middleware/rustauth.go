@@ -11,34 +11,10 @@ func RustAuth() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		scheme, token, hasSeparator := strings.Cut(c.GetHeader("Authorization"), " ")
 		token = strings.TrimLeft(token, " ")
-		if !hasSeparator || !strings.EqualFold(scheme, "Bearer") || token == "" {
-			c.JSON(401, gin.H{
-				"error": "Unauthorized",
-			})
-			c.Abort()
+		if !hasSeparator || !strings.EqualFold(scheme, "Bearer") || authenticate(c, service.AllService.UserService, token) != nil {
+			unauthorized(c)
 			return
 		}
-		user, ut := service.AllService.UserService.InfoByAccessToken(token)
-		if user.Id == 0 {
-			c.JSON(401, gin.H{
-				"error": "Unauthorized",
-			})
-			c.Abort()
-			return
-		}
-		if !service.AllService.UserService.CheckUserEnable(user) {
-			c.JSON(401, gin.H{
-				"error": "Unauthorized",
-			})
-			c.Abort()
-			return
-		}
-
-		c.Set("curUser", user)
-		c.Set("token", token)
-
-		service.AllService.UserService.AutoRefreshAccessToken(ut)
-
 		c.Next()
 	}
 }

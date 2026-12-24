@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
@@ -210,7 +211,7 @@ func (ct *AddressBook) ShareByWebClient(c *gin.Context) {
 		return
 	}
 
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 	ab := service.AllService.AddressBookService.InfoByUserIdAndId(u.Id, f.Id)
 	if ab.RowId == 0 {
 		response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
@@ -274,7 +275,7 @@ func (ct *AddressBook) BatchUpdateTags(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	owner := service.AllService.UserService.CurUser(c).Id
+	owner := controller.CurrentUser(c).Id
 	respondBook(c, service.AllService.AddressBookService.BatchUpdateTags(c.Request.Context(), owner, f.RowIds, f.Tags))
 }
 

@@ -18,11 +18,6 @@ type PasswordAttempt struct {
 	Log                model.LoginLog
 }
 
-type SignedIn struct {
-	User    *model.User
-	Session *model.UserToken
-}
-
 func (us *UserService) SignInPassword(ctx context.Context, attempt PasswordAttempt) (*SignedIn, error) {
 	if us.cfg.App.DisablePwdLogin {
 		return nil, errors.New("PwdLoginDisabled")

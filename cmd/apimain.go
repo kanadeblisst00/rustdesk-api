@@ -78,7 +78,7 @@ func resetUserPassword(userID uint, password string) error {
 	if user.Id == 0 {
 		return errors.New("user not found")
 	}
-	if err := users.UpdatePassword(user, password); err != nil {
+	if err := users.ChangePassword(user, password); err != nil {
 		return fmt.Errorf("reset password: %w", err)
 	}
 	global.Logger.Info("reset password success")

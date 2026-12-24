@@ -3,6 +3,7 @@ package api
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/global"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/http/response/api"
 	"github.com/lejianwen/rustdesk-api/v2/service"
@@ -23,7 +24,7 @@ type WebClient struct {
 // @Router /server-config [post]
 // @Security BearerAuth
 func (i *WebClient) ServerConfig(c *gin.Context) {
-	u := service.AllService.UserService.CurUser(c)
+	u := controller.CurrentUser(c)
 
 	peers := map[string]*api.WebClientPeerPayload{}
 	abs, queryErr := service.AllService.AddressBookService.ClientPeers(c.Request.Context(), u.Id, 0, 100)

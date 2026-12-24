@@ -85,7 +85,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		}
 		owner(t, "device-a", first.Id, true)
 		owner(t, "device-b", second.Id, true)
-		if err := users.Logout(first, a1.Token); err != nil {
+		if err := users.Revoke(first, a1.Token); err != nil {
 			t.Fatal(err)
 		}
 		owner(t, "device-a", first.Id, true)
@@ -98,7 +98,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		}
 		owner(t, "device-a", 0, false)
 		owner(t, "device-b", second.Id, true)
-		if user, _ := users.InfoByAccessToken(b.Token); user.Id != second.Id {
+		if auth, err := users.Authenticate(context.Background(), b.Token); err != nil || auth.User.Id != second.Id {
 			t.Fatal("another device's token was revoked")
 		}
 		newA := login(t, second, "device-a", "shared-uuid")
@@ -112,13 +112,13 @@ func TestDeviceSessionOwnership(t *testing.T) {
 	t.Run("persistent owner and delayed system report", func(t *testing.T) {
 		createPeer(t, "persistent-device", "persistent-uuid", first.Id)
 		token := login(t, second, "persistent-device", "persistent-uuid")
-		if err := users.Logout(second, token.Token); err != nil {
+		if err := users.Revoke(second, token.Token); err != nil {
 			t.Fatal(err)
 		}
 		owner(t, "persistent-device", first.Id, false)
 
 		old := login(t, first, "late-device", "late-uuid")
-		if err := users.Logout(first, old.Token); err != nil {
+		if err := users.Revoke(first, old.Token); err != nil {
 			t.Fatal(err)
 		}
 		if err := peers.ReportDevice(&model.Peer{Id: "late-device", Uuid: "late-uuid"}); err != nil {
@@ -143,7 +143,7 @@ func TestDeviceSessionOwnership(t *testing.T) {
 			wait.Add(1)
 			go func() {
 				defer wait.Done()
-				result <- users.Logout(first, token)
+				result <- users.Revoke(first, token)
 			}()
 		}
 		wait.Wait()
@@ -173,16 +173,16 @@ func TestDeviceSessionOwnership(t *testing.T) {
 		if err := peers.Delete(a); err != nil {
 			t.Fatal(err)
 		}
-		if user, _ := users.InfoByAccessToken(removed.Token); user.Id != 0 {
+		if _, err := users.Authenticate(context.Background(), removed.Token); err != ErrInvalidSession {
 			t.Fatal("deleted device still has an active token")
 		}
-		if user, _ := users.InfoByAccessToken(retained.Token); user.Id != first.Id {
+		if auth, err := users.Authenticate(context.Background(), retained.Token); err != nil || auth.User.Id != first.Id {
 			t.Fatal("shared UUID caused revocation on another device")
 		}
 	})
 	t.Run("password rotation rolls back and rejects stale authentication", func(t *testing.T) {
 		device := createPeer(t, "rotation-device", "rotation-uuid", 0)
-		if err := users.UpdatePassword(first, "previous-password"); err != nil {
+		if err := users.ChangePassword(first, "previous-password"); err != nil {
 			t.Fatal(err)
 		}
 		old := users.InfoByUsernamePassword(context.Background(), first.Username, "previous-password")
@@ -194,30 +194,30 @@ func TestDeviceSessionOwnership(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = db.Exec("DROP TRIGGER IF EXISTS reject_rotation").Error })
-		if err := users.UpdatePassword(first, "next-password"); err == nil {
+		if err := users.ChangePassword(first, "next-password"); err == nil {
 			t.Fatal("rotation reported success after revocation failed")
 		}
 		if first.Password != old.Password || users.InfoById(first.Id).Password != old.Password {
 			t.Fatal("failed rotation changed the password")
 		}
-		if user, _ := users.InfoByAccessToken(session.Token); user.Id != first.Id {
+		if auth, err := users.Authenticate(context.Background(), session.Token); err != nil || auth.User.Id != first.Id {
 			t.Fatal("failed rotation revoked the session")
 		}
 		owner(t, device.Id, first.Id, true)
 		if err := db.Exec("DROP TRIGGER reject_rotation").Error; err != nil {
 			t.Fatal(err)
 		}
-		if err := users.UpdatePassword(first, "next-password"); err != nil {
+		if err := users.ChangePassword(first, "next-password"); err != nil {
 			t.Fatal(err)
 		}
 		owner(t, device.Id, 0, false)
-		if user, _ := users.InfoByAccessToken(session.Token); user.Id != 0 {
+		if _, err := users.Authenticate(context.Background(), session.Token); err != ErrInvalidSession {
 			t.Fatal("successful rotation left the old session active")
 		}
 		if token := users.Issue(context.Background(), old, &model.LoginLog{UserId: old.Id}); token != nil {
 			t.Fatal("stale authentication issued a fresh session after rotation")
 		}
-		if err := users.UpdatePassword(old, "stale-reset"); err == nil {
+		if err := users.ChangePassword(old, "stale-reset"); err == nil {
 			t.Fatal("a stale password reset overwrote the newer credential")
 		}
 		old.Nickname = "profile-update"

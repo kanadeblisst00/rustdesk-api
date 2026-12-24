@@ -2,6 +2,7 @@ package admin
 
 import (
 	"errors"
+	"github.com/lejianwen/rustdesk-api/v2/http/controller"
 
 	"github.com/gin-gonic/gin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
@@ -30,7 +31,7 @@ func respondList(c *gin.Context, result any, err error) {
 }
 
 func personalScope(c *gin.Context) service.OwnerScope {
-	return service.OwnedBy(service.AllService.UserService.CurUser(c).Id)
+	return service.OwnedBy(controller.CurrentUser(c).Id)
 }
 func respondBook(c *gin.Context, err error) {
 	if err != nil {
