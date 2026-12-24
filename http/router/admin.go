@@ -239,10 +239,10 @@ func ConfigBind(rg *gin.RouterGroup) {
 
 func MyBind(rg *gin.RouterGroup) {
 	{
-		cont := &my.ShareRecord{}
-		rg.GET("/my/share_record/list", cont.List)
-		rg.POST("/my/share_record/delete", cont.Delete)
-		rg.POST("/my/share_record/batchDelete", cont.BatchDelete)
+		cont := &admin.ShareRecord{}
+		rg.GET("/my/share_record/list", cont.ListMine)
+		rg.POST("/my/share_record/delete", cont.DeleteMine)
+		rg.POST("/my/share_record/batchDelete", cont.BatchDeleteMine)
 	}
 
 	{
@@ -285,10 +285,10 @@ func MyBind(rg *gin.RouterGroup) {
 	}
 
 	{
-		cont := &my.LoginLog{}
-		rg.GET("/my/login_log/list", cont.List)
-		rg.POST("/my/login_log/delete", cont.Delete)
-		rg.POST("/my/login_log/batchDelete", cont.BatchDelete)
+		cont := &admin.LoginLog{}
+		rg.GET("/my/login_log/list", cont.ListMine)
+		rg.POST("/my/login_log/delete", cont.DeleteMine)
+		rg.POST("/my/login_log/batchDelete", cont.BatchDeleteMine)
 	}
 }
 

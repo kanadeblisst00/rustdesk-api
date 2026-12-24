@@ -1,6 +1,9 @@
 package service
 
 import (
+	"context"
+	"slices"
+
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
@@ -9,42 +12,46 @@ type ShareRecordService struct {
 	db *gorm.DB
 }
 
-// InfoById 根据用户id取用户信息
 func (srs *ShareRecordService) InfoById(id uint) *model.ShareRecord {
 	u := &model.ShareRecord{}
 	srs.db.Where("id = ?", id).First(u)
 	return u
 }
 
-func (srs *ShareRecordService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.ShareRecordList) {
-	res = &model.ShareRecordList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := srs.db.Model(&model.ShareRecord{})
-	if where != nil {
-		where(tx)
-	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.ShareRecords)
-	return
-}
-
-// Create 创建
 func (srs *ShareRecordService) Create(u *model.ShareRecord) error {
 	res := srs.db.Create(u).Error
 	return res
 }
-func (srs *ShareRecordService) Delete(u *model.ShareRecord) error {
-	return srs.db.Delete(u).Error
+func (s *ShareRecordService) List(ctx context.Context, scope OwnerScope, page, size uint) (*model.ShareRecordList, error) {
+	q := scope.apply(s.db.WithContext(ctx).Model(&model.ShareRecord{}))
+	res := &model.ShareRecordList{}
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.ShareRecords)
+	return res, err
 }
 
-// Update 更新
-func (srs *ShareRecordService) Update(u *model.ShareRecord) error {
-	return srs.db.Model(u).Updates(u).Error
+func (s *ShareRecordService) Delete(ctx context.Context, scope OwnerScope, id uint) error {
+	return s.remove(ctx, scope, []uint{id}, true)
 }
-
-func (srs *ShareRecordService) BatchDelete(ids []uint) error {
-	return srs.db.Where("id in (?)", ids).Delete(&model.ShareRecord{}).Error
+func (s *ShareRecordService) BatchDelete(ctx context.Context, scope OwnerScope, ids []uint) error {
+	return s.remove(ctx, scope, ids, false)
+}
+func (s *ShareRecordService) remove(ctx context.Context, scope OwnerScope, ids []uint, single bool) error {
+	if len(ids) == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for batch := range slices.Chunk(ids, 500) {
+			q := scope.apply(tx.Model(&model.ShareRecord{})).Where("id IN ?", batch)
+			result := q.Delete(&model.ShareRecord{})
+			if result.Error != nil {
+				return result.Error
+			}
+			// A duplicate, missing or foreign ID rolls back all previous batches.
+			if (single || !scope.managed) && result.RowsAffected != int64(len(batch)) {
+				return gorm.ErrRecordNotFound
+			}
+		}
+		return nil
+	})
 }

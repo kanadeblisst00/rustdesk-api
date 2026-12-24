@@ -6,7 +6,6 @@ import (
 	"github.com/lejianwen/rustdesk-api/v2/http/request/admin"
 	"github.com/lejianwen/rustdesk-api/v2/http/response"
 	"github.com/lejianwen/rustdesk-api/v2/service"
-	"gorm.io/gorm"
 )
 
 type ShareRecord struct {
@@ -31,12 +30,32 @@ func (sr *ShareRecord) List(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
 		return
 	}
-	res := service.AllService.ShareRecordService.List(query.Page, query.PageSize, func(tx *gorm.DB) {
-		if query.UserId > 0 {
-			tx.Where("user_id = ?", query.UserId)
-		}
-	})
-	response.Success(c, res)
+	scope := service.Managed(query.UserId)
+	res, err := service.AllService.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
+	respondList(c, res, err)
+}
+
+// List 分享记录列表
+// @Tags 我的分享记录
+// @Summary 分享记录列表
+// @Description 分享记录列表
+// @Accept  json
+// @Produce  json
+// @Param page query int false "页码"
+// @Param page_size query int false "页大小"
+// @Success 200 {object} response.Response
+// @Failure 500 {object} response.Response
+// @Router /admin/my/share_record/list [get]
+// @Security token
+func (sr *ShareRecord) ListMine(c *gin.Context) {
+	query := &admin.PageQuery{}
+	if err := c.ShouldBindQuery(query); err != nil {
+		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
+		return
+	}
+	scope := service.OwnedBy(service.AllService.UserService.CurUser(c).Id)
+	res, err := service.AllService.ShareRecordService.List(c.Request.Context(), scope, query.Page, query.PageSize)
+	respondList(c, res, err)
 }
 
 // Delete 删除
@@ -51,6 +70,25 @@ func (sr *ShareRecord) List(c *gin.Context) {
 // @Router /admin/share_record/delete [post]
 // @Security token
 func (sr *ShareRecord) Delete(c *gin.Context) {
+	sr.delete(c, service.Managed(0))
+}
+
+// Delete 分享记录删除
+// @Tags 我的分享记录
+// @Summary 分享记录删除
+// @Description 分享记录删除
+// @Accept  json
+// @Produce  json
+// @Param body body admin.ShareRecordForm true "分享记录信息"
+// @Success 200 {object} response.Response
+// @Failure 500 {object} response.Response
+// @Router /admin/my/share_record/delete [post]
+// @Security token
+func (sr *ShareRecord) DeleteMine(c *gin.Context) {
+	sr.delete(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+}
+
+func (sr *ShareRecord) delete(c *gin.Context, scope service.OwnerScope) {
 	f := &admin.ShareRecordForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
@@ -62,17 +100,8 @@ func (sr *ShareRecord) Delete(c *gin.Context) {
 		response.Fail(c, 101, errList[0])
 		return
 	}
-	i := service.AllService.ShareRecordService.InfoById(f.Id)
-	if i.Id > 0 {
-		err := service.AllService.ShareRecordService.Delete(i)
-		if err == nil {
-			response.Success(c, nil)
-			return
-		}
-		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
-		return
-	}
-	response.Fail(c, 101, response.TranslateMsg(c, "ItemNotFound"))
+	err := service.AllService.ShareRecordService.Delete(c.Request.Context(), scope, f.Id)
+	respondMutation(c, err)
 }
 
 // BatchDelete 批量删除
@@ -87,6 +116,25 @@ func (sr *ShareRecord) Delete(c *gin.Context) {
 // @Router /admin/share_record/batchDelete [post]
 // @Security token
 func (sr *ShareRecord) BatchDelete(c *gin.Context) {
+	sr.batchDelete(c, service.Managed(0))
+}
+
+// BatchDelete 批量删除我的分享记录
+// @Tags 我的
+// @Summary 批量删除我的分享记录
+// @Description 批量删除我的分享记录
+// @Accept  json
+// @Produce  json
+// @Param body body admin.PeerShareRecordBatchDeleteForm true "id"
+// @Success 200 {object} response.Response
+// @Failure 500 {object} response.Response
+// @Router /admin/my/share_record/batchDelete [post]
+// @Security token
+func (sr *ShareRecord) BatchDeleteMine(c *gin.Context) {
+	sr.batchDelete(c, service.OwnedBy(service.AllService.UserService.CurUser(c).Id))
+}
+
+func (sr *ShareRecord) batchDelete(c *gin.Context, scope service.OwnerScope) {
 	f := &admin.PeerShareRecordBatchDeleteForm{}
 	if err := c.ShouldBindJSON(f); err != nil {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError")+err.Error())
@@ -96,10 +144,6 @@ func (sr *ShareRecord) BatchDelete(c *gin.Context) {
 		response.Fail(c, 101, response.TranslateMsg(c, "ParamsError"))
 		return
 	}
-	err := service.AllService.ShareRecordService.BatchDelete(f.Ids)
-	if err != nil {
-		response.Fail(c, 101, response.TranslateMsg(c, "OperationFailed")+err.Error())
-		return
-	}
-	response.Success(c, nil)
+	err := service.AllService.ShareRecordService.BatchDelete(c.Request.Context(), scope, f.Ids)
+	respondMutation(c, err)
 }

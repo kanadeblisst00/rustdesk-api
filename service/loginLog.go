@@ -1,6 +1,9 @@
 package service
 
 import (
+	"context"
+	"slices"
+
 	"github.com/lejianwen/rustdesk-api/v2/model"
 	"gorm.io/gorm"
 )
@@ -9,51 +12,44 @@ type LoginLogService struct {
 	db *gorm.DB
 }
 
-// InfoById 根据用户id取用户信息
-func (us *LoginLogService) InfoById(id uint) *model.LoginLog {
-	u := &model.LoginLog{}
-	us.db.Where("id = ?", id).First(u)
-	return u
-}
-
-func (us *LoginLogService) List(page, pageSize uint, where func(tx *gorm.DB)) (res *model.LoginLogList) {
-	res = &model.LoginLogList{}
-	page, pageSize = NormalizePagination(page, pageSize)
-	res.Page = int64(page)
-	res.PageSize = int64(pageSize)
-	tx := us.db.Model(&model.LoginLog{})
-	if where != nil {
-		where(tx)
+func (s *LoginLogService) List(ctx context.Context, scope OwnerScope, page, size uint) (*model.LoginLogList, error) {
+	q := scope.apply(s.db.WithContext(ctx).Model(&model.LoginLog{}))
+	if !scope.managed {
+		q = q.Where("is_deleted = ?", model.IsDeletedNo)
 	}
-	tx.Count(&res.Total)
-	tx.Scopes(Paginate(page, pageSize))
-	tx.Find(&res.LoginLogs)
-	return
+	q = q.Order("id DESC")
+	res := &model.LoginLogList{}
+	var err error
+	res.Pagination, err = readPage(q, page, size, &res.LoginLogs)
+	return res, err
 }
 
-// Create 创建
-func (us *LoginLogService) Create(u *model.LoginLog) error {
-	res := us.db.Create(u).Error
-	return res
+func (s *LoginLogService) Delete(ctx context.Context, scope OwnerScope, id uint) error {
+	return s.remove(ctx, scope, []uint{id}, true)
 }
-func (us *LoginLogService) Delete(u *model.LoginLog) error {
-	return us.db.Delete(u).Error
+func (s *LoginLogService) BatchDelete(ctx context.Context, scope OwnerScope, ids []uint) error {
+	return s.remove(ctx, scope, ids, false)
 }
-
-// Update 更新
-func (us *LoginLogService) Update(u *model.LoginLog) error {
-	return us.db.Model(u).Updates(u).Error
-}
-
-func (us *LoginLogService) BatchDelete(ids []uint) error {
-	return us.db.Where("id in (?)", ids).Delete(&model.LoginLog{}).Error
-}
-
-func (us *LoginLogService) SoftDelete(l *model.LoginLog) error {
-	l.IsDeleted = model.IsDeletedYes
-	return us.Update(l)
-}
-
-func (us *LoginLogService) BatchSoftDelete(uid uint, ids []uint) error {
-	return us.db.Model(&model.LoginLog{}).Where("user_id = ? and id in (?)", uid, ids).Update("is_deleted", model.IsDeletedYes).Error
+func (s *LoginLogService) remove(ctx context.Context, scope OwnerScope, ids []uint, single bool) error {
+	if len(ids) == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for batch := range slices.Chunk(ids, 500) {
+			q := scope.apply(tx.Model(&model.LoginLog{})).Where("id IN ?", batch)
+			var result *gorm.DB
+			if scope.managed {
+				result = q.Delete(&model.LoginLog{})
+			} else {
+				result = q.Where("is_deleted = ?", model.IsDeletedNo).Update("is_deleted", model.IsDeletedYes)
+			}
+			if result.Error != nil {
+				return result.Error
+			}
+			if single && result.RowsAffected != 1 {
+				return gorm.ErrRecordNotFound
+			}
+		}
+		return nil
+	})
 }
